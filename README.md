@@ -17,6 +17,7 @@ A daily, auto-updating risk dashboard for registered charities with latest incom
 | `data/snapshots/` | **Committed history.** `scores/` and `trustees/`, each a monthly `base/` plus daily `changes/` |
 | `data/reference/postcode_region.parquet` | Committed cache of postcode → region lookups |
 | `docs/` | Stage write-ups, config changelog, and `reference/Data_Definition.docx` |
+| `web/` | The dashboard: five pages plus `assets/` (no frameworks or external scripts) |
 | `.github/workflows/daily.yml` | Daily GitHub Actions run |
 
 The raw extract is never committed. It goes into `work/`, which is git-ignored, and each table's raw files are deleted as soon as it's converted.
@@ -38,6 +39,17 @@ python scripts/score.py work/parquet out/scores.parquet
 python scripts/validation/backtest.py work/parquet out/bt --months 24 --cohorts 2023,2024
 python scripts/validation/sample_check.py work/parquet out/scores.parquet out/sample      # ~4 minutes, rate-limited
 ```
+
+## Dashboard pages
+| Page | What it shows |
+|---|---|
+| `index.html` | Ranked list with search (name or charity number) and filters for band, size, cause and region. Rank is always the position among all charities. The filtered list can be downloaded as CSV, and filters are kept in the URL so a view can be shared. |
+| `charity.html?org=<organisation_number>` | Band, score, rank and summary; each factor's score with its reasons; 5-year income and expenditure chart (with table view); Part B balance sheet; profile; link to the official register entry |
+| `trends.html` | Deficit share and median free reserves by accounts year (incomplete years marked hollow and explained); risk-band shares at like-for-like point-in-time dates; group comparison. Breakdowns: size, cause, region. |
+| `risers.html` | Biggest score rises over the last 30 days and by calendar month, from the committed snapshots, with the factors that drove each rise |
+| `methodology.html` | Method, live weights and thresholds (read from the deployed config), validation results, limitations |
+
+Every page carries `<meta name="robots" content="noindex, nofollow">`. `robots.txt` disallows all crawling, and `build_site.py` refuses to build if any page lacks the tag. Charts follow a validated palette: income and spending use colourblind-safe series colours, and bands use a single-hue ramp that runs light to dark in order of severity. Every chart has a table view, and every band is labelled in text, not by colour alone. Pages work at phone width and in dark mode.
 
 ## Daily automation
 `.github/workflows/daily.yml` runs at 05:23 UTC every day, and can also be started manually from the Actions tab. Each run:

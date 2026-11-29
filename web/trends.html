@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charity Sector Trends</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<main class="wrap">
+  <h1>Sector trends</h1>
+  <p class="lede">How the financial health of larger charities (income over £500k in the year) has changed, by accounts year, size, cause and region.</p>
+  <div id="lag"></div>
+  <form class="filters" onsubmit="return false">
+    <label>Break down by <select id="dim"><option>All</option><option>Size</option><option>Cause</option><option>Region</option></select></label>
+    <label>Group <select id="group"></select></label>
+  </form>
+  <div class="grid2">
+    <section class="card"><h2 style="margin-top:0">Charities running a deficit</h2>
+      <p class="muted small">Share whose gross expenditure exceeded gross income, by the year their financial year ended.</p>
+      <div id="c-deficit"></div></section>
+    <section class="card"><h2 style="margin-top:0">Median free reserves</h2>
+      <p class="muted small">Months of expenditure covered by declared free reserves (capped at unrestricted funds), Part B filers.</p>
+      <div id="c-reserves"></div></section>
+  </div>
+  <section class="card"><h2 style="margin-top:0">Risk bands over time</h2>
+    <p class="muted small">Share of charities in each band, scored as at each date using only the accounts filed by then. Inputs that are only published as a current state (insolvency and administration flags, trustees) are left out on every date so the series compares like with like. That is why the latest figures differ slightly from the ranked list.</p>
+    <div id="c-bands"></div></section>
+  <section class="card"><h2 style="margin-top:0">Compare groups</h2>
+    <p class="muted small" id="cmp-note"></p>
+    <div class="table-scroll" id="cmp"></div></section>
+</main>
+<script type="module" src="assets/trends.js"></script>
+</body>
+</html>

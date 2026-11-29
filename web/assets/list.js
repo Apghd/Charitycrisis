@@ -1,0 +1,73 @@
+import { BANDS, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money } from "./common.js";
+
+const PER_PAGE = 50;
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let rows = [], causes = [], view = [], page = 0;
+
+function fill(select, values, current) {
+  for (const v of values) select.append(el("option", { value: v }, v));
+  if (current && values.includes(current)) select.value = current;
+}
+
+function apply() {
+  const q = $("q").value.trim().toLowerCase(), band = $("band").value, size = $("size").value,
+        cause = $("cause").value, region = $("region").value, ci = causes.indexOf(cause);
+  view = rows.filter(r =>
+    (!q || r.name.toLowerCase().includes(q) || String(r.regno) === q) &&
+    (!band || r.band === band) && (!size || r.size === size) && (!region || r.region === region) &&
+    (!cause || r.causes.includes(ci)));
+  const p = new URLSearchParams();
+  for (const k of ["q", "band", "size", "cause", "region"]) if ($(k).value) p.set(k, $(k).value);
+  history.replaceState(null, "", p.toString() ? `?${p}` : location.pathname);
+  page = 0; render();
+}
+
+function render() {
+  const pages = Math.max(1, Math.ceil(view.length / PER_PAGE));
+  page = Math.min(page, pages - 1);
+  $("count").textContent = `${view.length.toLocaleString("en-GB")} of ${rows.length.toLocaleString("en-GB")} charities. ` +
+    `Rank is the position among all ${rows.length.toLocaleString("en-GB")}, whatever the filters.`;
+  $("page").textContent = `Page ${page + 1} of ${pages}`;
+  $("prev").disabled = page === 0; $("next").disabled = page >= pages - 1;
+  $("list").tBodies[0].replaceChildren(...view.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(r => el("tr", {},
+    el("td", { class: "num" }, r.rank.toLocaleString("en-GB")),
+    el("td", {}, el("a", { href: `charity.html?org=${r.org}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
+    el("td", {}, badge(r.band)),
+    el("td", { class: "num" }, r.score.toFixed(1)),
+    el("td", { class: "num" }, money(r.income)),
+    el("td", {}, r.region),
+    el("td", { class: "small" }, fmtDate(r.fy_end)),
+    el("td", { class: "reasons small" }, r.summary))));
+}
+
+(async () => {
+  let meta;
+  try { meta = await header("index.html"); } catch (e) { failNotice(document.querySelector("main"), e); return; }
+  $("lag").replaceWith(lagNotice(meta));
+  try {
+    const d = await getJSON("data/charities.json");
+    const ix = Object.fromEntries(d.columns.map((c, i) => [c, i]));
+    causes = d.causes;
+    rows = d.rows.map((r, i) => ({ rank: i + 1, org: r[ix.org], regno: r[ix.regno], name: r[ix.name], band: r[ix.band],
+      score: r[ix.score], size: r[ix.size], region: r[ix.region], causes: r[ix.causes], fy_end: r[ix.fy_end],
+      income: r[ix.income], summary: r[ix.summary] }));
+  } catch (e) { failNotice(document.querySelector("main"), e); return; }
+  fill($("band"), BANDS, params.get("band"));
+  fill($("size"), Object.keys(meta.size_bands || {}).length ? Object.keys(meta.size_bands) :
+       [...new Set(rows.map(r => r.size))].filter(Boolean), params.get("size"));
+  fill($("cause"), causes, params.get("cause"));
+  fill($("region"), [...new Set(rows.map(r => r.region))].sort(), params.get("region"));
+  $("q").value = params.get("q") || "";
+  let t;
+  $("q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 150); });
+  for (const id of ["band", "size", "cause", "region"]) $(id).addEventListener("change", apply);
+  $("reset").addEventListener("click", () => { for (const id of ["q", "band", "size", "cause", "region"]) $(id).value = ""; apply(); });
+  $("prev").addEventListener("click", () => { page--; render(); scrollTo(0, 0); });
+  $("next").addEventListener("click", () => { page++; render(); scrollTo(0, 0); });
+  $("csv").addEventListener("click", () => csvDownload(`charity-risk-${meta.extract_date}.csv`,
+    ["rank", "charity_number", "name", "band", "score", "latest_income", "size", "region", "accounts_to", "main_reasons", "register_url"],
+    view.map(r => [r.rank, r.regno, r.name, r.band, r.score, r.income, r.size, r.region, r.fy_end, r.summary,
+                   `https://register-of-charities.charitycommission.gov.uk/en/charity-search/-/charity-details/${r.org}/charity-overview`])));
+  apply();
+})();

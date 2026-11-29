@@ -11,7 +11,7 @@ import pandas as pd
 from .scoring import FACTOR_LABELS, val
 
 REGISTER_URL = "https://register-of-charities.charitycommission.gov.uk/en/charity-search/-/charity-details/{org}/charity-overview"
-N_SHARDS = 100
+N_SHARDS = 400
 
 
 def clean(o):
@@ -71,7 +71,8 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
     dump(risers, out / "risers.json")
     fy = pd.to_datetime(df.latest_fy_end)
     dump({"extract_date": as_of, "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-          "config_version": cfg["version"], "weights": cfg["weights"], "bands": cfg["bands"],
+          "config_version": cfg["version"], "weights": cfg["weights"], "bands": cfg["bands"], "size_bands": cfg["size_bands"],
+          "thresholds": {k: cfg[k] for k in ["deficit", "reserves", "filings", "regulatory", "trustees", "income_decline", "cost_growth", "liquidity", "govt_dependency"]},
           "n_charities": len(df), "band_counts": df.band.value_counts().to_dict(), "n_snapshots": n_snapshots,
           "median_latest_fy_end": fy.median(), "share_latest_accounts_over_12m_old": float((pd.Timestamp(as_of) - fy > pd.Timedelta(days=365)).mean()),
           "n_shards": N_SHARDS}, out / "meta.json")

@@ -1,4 +1,38 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Charity Risk Dashboard</title></head>
-<body><p>Dashboard pages arrive in stage 5. Data: <a href="data/meta.json">data/meta.json</a></p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charity Risk Ranking</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<main class="wrap">
+  <h1>Ranked list</h1>
+  <p class="lede">Registered charities in England and Wales with latest income over £500k, ranked by overall risk score (0–100). Each score is built from ten published factors. Open a charity to see every factor and its reasons.</p>
+  <div id="lag"></div>
+  <form class="filters" id="filters" role="search" onsubmit="return false">
+    <label>Search name or charity number <input type="search" id="q" autocomplete="off"></label>
+    <label>Band <select id="band"><option value="">All bands</option></select></label>
+    <label>Size (latest income) <select id="size"><option value="">All sizes</option></select></label>
+    <label>Cause <select id="cause"><option value="">All causes</option></select></label>
+    <label>Region (registered address) <select id="region"><option value="">All regions</option></select></label>
+    <button type="button" id="reset">Reset</button>
+    <button type="button" id="csv">Download CSV</button>
+  </form>
+  <p class="muted small" id="count" aria-live="polite">Loading…</p>
+  <div class="table-scroll">
+    <table class="data" id="list">
+      <thead><tr>
+        <th class="num" scope="col">Rank</th><th scope="col">Charity</th><th scope="col">Band</th><th class="num" scope="col">Score</th>
+        <th class="num" scope="col">Latest income</th><th scope="col">Region</th><th scope="col">Accounts to</th><th scope="col">Main reasons</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="pager"><button type="button" id="prev">Previous</button><span id="page" class="muted small"></span><button type="button" id="next">Next</button></div>
+</main>
+<script type="module" src="assets/list.js"></script>
+</body>
+</html>
