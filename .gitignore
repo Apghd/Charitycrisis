@@ -1,0 +1,6 @@
+# The raw register extract is never committed
+work/
+*.zip
+publicextract.*.json
+__pycache__/
+.pytest_cache/
