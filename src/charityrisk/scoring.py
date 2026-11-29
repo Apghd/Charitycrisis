@@ -368,3 +368,49 @@ def score_charity(f: dict, cfg: dict) -> dict:
         out[f"score_{k}"] = None if r.score is None else round(r.score, 1)
         out[f"reasons_{k}"] = r.reasons
     return out
+
+
+# ----------------------------------------------------------------- figures for display
+def key_metrics(f: dict, cfg: dict) -> dict:
+    """The figures behind a charity's score, computed with the same helpers the scoring uses,
+    so what the website shows always matches what was scored. None = not available."""
+    ys = years(f)
+    y0 = ys[0] if ys else {}
+    inc, exp = y0.get("income"), y0.get("expenditure")
+    surplus = inc - exp if inc is not None and exp is not None else None
+
+    def change(a, b):
+        return (a / b - 1) * 100 if a is not None and b else None
+
+    r_used, capped = free_reserves(f, cfg["reserves"])
+    cash, cred = val(f.get("assets_cash")), val(f.get("creditors_1yr"))
+    g, pa = val(f.get("govt_income")), val(f.get("pa_income"))
+    out = {
+        "fy_end": y0.get("end_date"), "income": inc, "expenditure": exp, "surplus": surplus,
+        "surplus_pct": surplus / inc * 100 if surplus is not None and inc else None,
+        "deficit_streak": streak(ys), "years_available": len(ys),
+        "income_change_1y_pct": change(inc, ys[1]["income"]) if len(ys) > 1 else None,
+        "income_change_3y_pct": change(inc, ys[3]["income"]) if len(ys) > 3 else None,
+        "spending_change_3y_pct": change(exp, ys[3].get("expenditure")) if len(ys) > 3 else None,
+        "free_reserves_reported": val(f.get("reserves")), "free_reserves_used": r_used, "reserves_capped": capped,
+        "reserve_months": reserve_months(f, cfg["reserves"]),
+        "unrestricted_funds": val(f.get("funds_unrestricted")), "total_funds": val(f.get("funds_total")),
+        "partb_expenditure": val(f.get("pb_expenditure")), "partb_fy_end": val(f.get("pb_end")),
+        "cash": cash, "creditors_1yr": cred,
+        "cash_cover": cash / abs(cred) if cash is not None and cred else None,
+        "govt_share_pct": min(g / pa, 1.0) * 100 if g is not None and pa else None,
+        "db_pension": val(f.get("db_pension")),
+        "late_returns": val(f.get("late_count")), "cycles_seen": val(f.get("cycles_seen")),
+        "reporting_status": val(f.get("reporting_status")),
+    }
+    return out
+
+
+def contributions(scored: dict, cfg: dict) -> dict:
+    """Points each factor adds to the weighted score (weights re-normalised over factors with data).
+    They sum to the weighted score."""
+    w = cfg["weights"]
+    used = {k: val(scored.get(f"score_{k}")) for k in FACTORS}   # val(): pandas NaN -> None
+    used = {k: s for k, s in used.items() if s is not None and w.get(k, 0) > 0}
+    wsum = sum(w[k] for k in used)
+    return {k: (w[k] * s / wsum if wsum else 0.0) for k, s in used.items()}

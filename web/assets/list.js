@@ -1,9 +1,11 @@
 import { BANDS, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money } from "./common.js";
+import { detailPanel } from "./breakdown.js";
 
 const PER_PAGE = 50;
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-let rows = [], causes = [], view = [], page = 0;
+let rows = [], causes = [], view = [], page = 0, meta;
+const open = new Set();  // orgs whose detail row is expanded
 
 function fill(select, values, current) {
   for (const v of values) select.append(el("option", { value: v }, v));
@@ -30,19 +32,52 @@ function render() {
     `Rank is the position among all ${rows.length.toLocaleString("en-GB")}, whatever the filters.`;
   $("page").textContent = `Page ${page + 1} of ${pages}`;
   $("prev").disabled = page === 0; $("next").disabled = page >= pages - 1;
-  $("list").tBodies[0].replaceChildren(...view.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(r => el("tr", {},
-    el("td", { class: "num" }, r.rank.toLocaleString("en-GB")),
-    el("td", {}, el("a", { href: `charity.html?org=${r.org}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
-    el("td", {}, badge(r.band)),
-    el("td", { class: "num" }, r.score.toFixed(1)),
-    el("td", { class: "num" }, money(r.income)),
-    el("td", {}, r.region),
-    el("td", { class: "small" }, fmtDate(r.fy_end)),
-    el("td", { class: "reasons small" }, r.summary))));
+  const trs = [];
+  for (const r of view.slice(page * PER_PAGE, (page + 1) * PER_PAGE)) {
+    const btn = el("button", { type: "button", class: "toggle", "aria-expanded": String(open.has(r.org)),
+      "aria-controls": `d-${r.org}`, "aria-label": `Show key figures for ${r.name}`, title: "Key figures and score breakdown" },
+      open.has(r.org) ? "−" : "+");
+    const tr = el("tr", {},
+      el("td", {}, btn),
+      el("td", { class: "num" }, r.rank.toLocaleString("en-GB")),
+      el("td", {}, el("a", { href: `charity.html?org=${r.org}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
+      el("td", {}, badge(r.band)),
+      el("td", { class: "num" }, r.score.toFixed(1)),
+      el("td", { class: "num" }, money(r.income)),
+      el("td", {}, r.region),
+      el("td", { class: "small" }, fmtDate(r.fy_end)),
+      el("td", { class: "reasons small" }, r.summary));
+    btn.addEventListener("click", () => toggle(r, tr, btn));
+    trs.push(tr);
+    if (open.has(r.org)) trs.push(detailRow(r));
+  }
+  $("list").tBodies[0].replaceChildren(...trs);
+}
+
+function detailRow(r) {
+  const td = el("td", { colspan: "9" }, el("div", { class: "detail-panel muted small" }, "Loading figures…"));
+  const tr = el("tr", { class: "detail-row", id: `d-${r.org}` }, td);
+  getJSON(`data/detail/${r.org % meta.n_shards}.json`)
+    .then(d => td.replaceChildren(d[String(r.org)] ? detailPanel(d[String(r.org)]) : el("div", { class: "detail-panel" }, "No detail available.")))
+    .catch(e => td.replaceChildren(el("div", { class: "detail-panel" }, `Could not load figures (${e.message}).`)));
+  return tr;
+}
+
+function toggle(r, tr, btn) {
+  if (open.has(r.org)) {
+    open.delete(r.org);
+    document.getElementById(`d-${r.org}`)?.remove();
+  } else {
+    open.add(r.org);
+    tr.after(detailRow(r));
+  }
+  const on = open.has(r.org);
+  btn.setAttribute("aria-expanded", String(on));
+  btn.setAttribute("aria-label", `${on ? "Hide" : "Show"} key figures for ${r.name}`);
+  btn.textContent = on ? "−" : "+";
 }
 
 (async () => {
-  let meta;
   try { meta = await header("index.html"); } catch (e) { failNotice(document.querySelector("main"), e); return; }
   $("lag").replaceWith(lagNotice(meta));
   try {

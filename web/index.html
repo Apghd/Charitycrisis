@@ -10,7 +10,7 @@
 <body>
 <main class="wrap">
   <h1>Ranked list</h1>
-  <p class="lede">Registered charities in England and Wales with latest income over £500k, ranked by overall risk score (0–100). Each score is built from ten published factors. Open a charity to see every factor and its reasons.</p>
+  <p class="lede">Registered charities in England and Wales with latest income over £500k, ranked by overall risk score (0–100). Each score is built from ten published factors. Press <strong>+</strong> on any row for its key figures and how its score adds up, or open the charity for the full detail.</p>
   <div id="lag"></div>
   <form class="filters" id="filters" role="search" onsubmit="return false">
     <label>Search name or charity number <input type="search" id="q" autocomplete="off"></label>
@@ -25,7 +25,7 @@
   <div class="table-scroll">
     <table class="data" id="list">
       <thead><tr>
-        <th class="num" scope="col">Rank</th><th scope="col">Charity</th><th scope="col">Band</th><th class="num" scope="col">Score</th>
+        <th scope="col"><span class="sr-only">Details</span></th><th class="num" scope="col">Rank</th><th scope="col">Charity</th><th scope="col">Band</th><th class="num" scope="col">Score</th>
         <th class="num" scope="col">Latest income</th><th scope="col">Region</th><th scope="col">Accounts to</th><th scope="col">Main reasons</th>
       </tr></thead>
       <tbody></tbody>

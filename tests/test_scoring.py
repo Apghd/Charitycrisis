@@ -299,3 +299,38 @@ def test_band_boundaries():
     b = CFG["bands"]
     assert [S.band_for(x, CFG) for x in (b["moderate"] - .1, b["moderate"], b["high"], b["severe"])] == \
            ["Low", "Moderate", "High", "Severe"]
+
+
+# ------------------------------------------------------------------ display figures
+def test_key_metrics_match_scoring_inputs():
+    f = base(years=yrs((800_000, 1_000_000), (1_000_000, 1_100_000), (1e6, 0.9e6), (1_000_000, 900_000)),
+             reserves=900_000, funds_unrestricted=150_000, pb_expenditure=1_000_000, assets_cash=50_000, creditors_1yr=100_000,
+             govt_income=400_000, pa_income=800_000, late_count=2)
+    m = S.key_metrics(f, CFG)
+    assert m["surplus"] == -200_000 and m["surplus_pct"] == pytest.approx(-25)
+    assert m["deficit_streak"] == 2 and m["years_available"] == 4
+    assert m["income_change_1y_pct"] == pytest.approx(-20) and m["income_change_3y_pct"] == pytest.approx(-20)
+    assert m["reserves_capped"] and m["free_reserves_used"] == 150_000
+    assert m["reserve_months"] == pytest.approx(S.reserve_months(f, R)) == pytest.approx(1.8)
+    assert m["cash_cover"] == pytest.approx(0.5) and m["govt_share_pct"] == pytest.approx(50) and m["late_returns"] == 2
+
+
+def test_key_metrics_tolerate_missing_data():
+    m = S.key_metrics(base(years=None, reserves=None, assets_cash=None, govt_income=None), CFG)
+    assert m["surplus"] is None and m["reserve_months"] is None and m["cash_cover"] is None and m["deficit_streak"] == 0
+
+
+def test_contributions_sum_to_weighted_score():
+    out = S.score_charity(base(reserves=50_000, pb_expenditure=900_000, late_count=2), CFG)
+    c = S.contributions(out, CFG)
+    assert sum(c.values()) == pytest.approx(out["weighted_score"], abs=0.1)
+    assert "pension" not in c  # weight 0: shown as a flag, never contributes
+
+
+def test_contributions_treat_nan_as_missing():
+    # Real rows come from pandas, where a factor without data is NaN, not None.
+    out = S.score_charity(base(years=yrs((1e6, 0.9e6), (1e6, 0.9e6))), CFG)   # cost_growth has no data
+    assert out["score_cost_growth"] is None
+    row = {**out, "score_cost_growth": float("nan")}
+    c = S.contributions(row, CFG)
+    assert "cost_growth" not in c and sum(c.values()) == pytest.approx(out["weighted_score"], abs=0.1)

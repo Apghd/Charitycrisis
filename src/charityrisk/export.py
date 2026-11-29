@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .scoring import FACTOR_LABELS, val
+from .scoring import FACTOR_LABELS, contributions, key_metrics, val
 
 REGISTER_URL = "https://register-of-charities.charitycommission.gov.uk/en/charity-search/-/charity-details/{org}/charity-overview"
 N_SHARDS = 400
@@ -64,6 +64,8 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
                       "employees": r.get("count_employees"), "db_pension": r.get("db_pension"),
                       "consolidated": r.get("consolidated_accounts")},
             "trustees": {"n": r.get("n_trustees"), "appointed_last_12m": r.get("n_recent")},
+            "metrics": key_metrics(r, cfg),
+            "contributions": contributions(r, cfg),
             "register_url": REGISTER_URL.format(org=org)}
     for k, v in shards.items():
         dump(v, out / "detail" / f"{k}.json")
