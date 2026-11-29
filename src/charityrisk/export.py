@@ -1,0 +1,77 @@
+"""JSON files read by the static site (site/data/). Not committed; rebuilt on every run."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+from pathlib import Path
+
+import pandas as pd
+
+from .scoring import FACTOR_LABELS, val
+
+REGISTER_URL = "https://register-of-charities.charitycommission.gov.uk/en/charity-search/-/charity-details/{org}/charity-overview"
+N_SHARDS = 100
+
+
+def clean(o):
+    o = val(o)
+    if isinstance(o, dict):
+        return {str(k): clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    if isinstance(o, float):
+        return None if math.isnan(o) else round(o, 2)
+    if isinstance(o, (dt.date, dt.datetime, pd.Timestamp)):
+        return o.isoformat()[:10]
+    return o
+
+
+def dump(obj, path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(clean(obj), separators=(",", ":"), ensure_ascii=False))
+
+
+def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cfg, as_of, n_snapshots):
+    df = (scores.merge(feat.drop(columns=["registered_charity_number", "charity_name"]), on="organisation_number", how="left")
+          .merge(attrs[["organisation_number", "region", "region_source"]], on="organisation_number", how="left")
+          .sort_values(["overall_score", "weighted_score"], ascending=False).reset_index(drop=True))
+    df["rank"] = df.index + 1
+    causes = sorted({c for cs in df.causes for c in (val(cs) or [])})
+    ci = {c: i for i, c in enumerate(causes)}
+    recs = df.to_dict("records")
+    dump({"columns": ["org", "regno", "name", "band", "score", "size", "region", "causes", "fy_end", "income", "summary"],
+          "causes": causes,
+          "rows": [[r["organisation_number"], r["registered_charity_number"], r["charity_name"], r["band"], r["overall_score"],
+                    r["size_band"], r.get("region") or "Unknown", [ci[c] for c in (val(r.get("causes")) or [])],
+                    r["latest_fy_end"], r["latest_income"], r["summary"]] for r in recs]}, out / "charities.json")
+    shards: dict[int, dict] = {}
+    for r in recs:
+        org = int(r["organisation_number"])
+        ys = [dict(y) for y in (val(r.get("years")) or [])][:5]
+        shards.setdefault(org % N_SHARDS, {})[str(org)] = {
+            "org": org, "regno": r["registered_charity_number"], "name": r["charity_name"], "rank": r["rank"],
+            "band": r["band"], "score": r["overall_score"], "weighted_score": r["weighted_score"],
+            "floor": r["band_floor_reason"], "summary": r["summary"], "missing": val(r["missing_factors"]) or [],
+            "size": r["size_band"], "region": r.get("region"), "region_source": r.get("region_source"),
+            "causes": val(r.get("causes")) or [], "charity_type": r.get("charity_type"),
+            "reporting_status": r.get("reporting_status"),
+            "factors": [{"key": k, "label": FACTOR_LABELS[k], "weight": cfg["weights"][k], "score": r[f"score_{k}"],
+                         "reasons": val(r[f"reasons_{k}"]) or []} for k in FACTOR_LABELS],
+            "financials": [{"fy_end": y["end_date"], "income": y["income"], "expenditure": y["expenditure"]} for y in reversed(ys)],
+            "partb": {"fy_end": r.get("pb_end"), "free_reserves": r.get("reserves"), "unrestricted": r.get("funds_unrestricted"),
+                      "total_funds": r.get("funds_total"), "cash": r.get("assets_cash"), "creditors_1yr": r.get("creditors_1yr"),
+                      "employees": r.get("count_employees"), "db_pension": r.get("db_pension"),
+                      "consolidated": r.get("consolidated_accounts")},
+            "trustees": {"n": r.get("n_trustees"), "appointed_last_12m": r.get("n_recent")},
+            "register_url": REGISTER_URL.format(org=org)}
+    for k, v in shards.items():
+        dump(v, out / "detail" / f"{k}.json")
+    dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records")}, out / "trends.json")
+    dump(risers, out / "risers.json")
+    fy = pd.to_datetime(df.latest_fy_end)
+    dump({"extract_date": as_of, "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+          "config_version": cfg["version"], "weights": cfg["weights"], "bands": cfg["bands"],
+          "n_charities": len(df), "band_counts": df.band.value_counts().to_dict(), "n_snapshots": n_snapshots,
+          "median_latest_fy_end": fy.median(), "share_latest_accounts_over_12m_old": float((pd.Timestamp(as_of) - fy > pd.Timedelta(days=365)).mean()),
+          "n_shards": N_SHARDS}, out / "meta.json")
