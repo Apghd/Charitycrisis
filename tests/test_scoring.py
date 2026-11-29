@@ -1,0 +1,257 @@
+import datetime as dt
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from charityrisk import scoring as S  # noqa: E402
+from charityrisk.config import load_config, size_band  # noqa: E402
+
+CFG = load_config()
+D, R = CFG["deficit"], CFG["reserves"]
+
+
+def yrs(*pairs, qualified=()):
+    """Financial years newest first, each (income, expenditure)."""
+    return [{"end_date": dt.date(2025 - k, 3, 31), "income": i, "expenditure": e, "qualified": k in qualified}
+            for k, (i, e) in enumerate(pairs)]
+
+
+def base(**kw):
+    f = dict(as_of=dt.date(2026, 11, 29), point_in_time=False,
+             years=yrs(*[(1_000_000, 900_000)] * 4), reserves=500_000, funds_unrestricted=600_000,
+             pb_expenditure=900_000, funds_total=800_000, assets_cash=400_000, creditors_1yr=100_000, db_pension=0,
+             govt_income=0, pa_income=1_000_000, reporting_status="Submission Received", late_count=0, cycles_seen=5,
+             insolvent=False, in_administration=False, cio_is_dissolved=False, reports=None,
+             n_trustees=8, n_recent=1, has_corporate_trustee=False)
+    f.update(kw)
+    return f
+
+
+DEF3 = yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000))
+
+
+# ------------------------------------------------------------------ helpers & config
+def test_interp():
+    c = [[0, 0], [10, 50], [20, 100]]
+    assert [S.interp(c, x) for x in (-5, 5, 15, 99)] == [0, 25, 75, 100]
+
+
+def test_step():
+    assert [S.step({"1": 15, "2": 40, "3": 60}, n) for n in (0, 2, 9)] == [0, 40, 60]
+
+
+def test_money():
+    assert S.money(1_234_567) == "£1.2m" and S.money(-45_000) == "-£45k" and S.money(None) == "n/a"
+
+
+def test_weights_sum_to_one_and_bands_ordered():
+    assert abs(sum(CFG["weights"].values()) - 1) < 1e-9
+    b = CFG["bands"]
+    assert 0 < b["moderate"] < b["high"] < b["severe"] <= 100
+
+
+def test_size_band():
+    assert size_band(600_000, CFG) == "£0.5m–£1m" and size_band(60e6, CFG) == "£50m+" and size_band(None, CFG) is None
+
+
+def test_numpy_array_years_handled():
+    np = pytest.importorskip("numpy")
+    assert S.score_deficit(base(years=np.array(yrs((1e6, 1.1e6)), dtype=object)), D, R).score > 0
+
+
+# ------------------------------------------------------------------ 1. deficits
+def test_surplus_is_zero():
+    r = S.score_deficit(base(), D, R)
+    assert r.score == 0 and r.reasons[0].startswith("Surplus") and not r.floors
+
+
+def test_deficit_curve():
+    r = S.score_deficit(base(years=yrs((1e6, 1.1e6), (1e6, 0.9e6)), reserves=50_000), D, R)
+    assert r.score == pytest.approx(S.interp(D["curve"], 10)) and not r.floors
+
+
+def test_mitigation_by_free_reserves():
+    r = S.score_deficit(base(years=yrs((1e6, 1.2e6), (1e6, 0.9e6)), reserves=600_000, funds_unrestricted=700_000), D, R)
+    assert r.score == pytest.approx(S.interp(D["curve"], 20) * 0.5) and "Mitigated" in r.reasons[-1]
+
+
+def test_streak_minimum_score_and_reason():
+    r = S.score_deficit(base(years=DEF3, reserves=100_000, pb_expenditure=1_050_000), D, R)
+    assert r.score >= D["streak_score"]["3"] and "last 3 years" in " ".join(r.reasons)
+
+
+def test_three_deficits_thin_reserves_severe_floor():
+    r = S.score_deficit(base(years=DEF3, reserves=100_000, pb_expenditure=1_050_000), D, R)
+    assert [b for b, _ in r.floors] == ["Severe"]
+
+
+def test_three_deficits_ample_reserves_high_floor():
+    r = S.score_deficit(base(years=DEF3, reserves=2_000_000, funds_unrestricted=2_000_000, pb_expenditure=1_050_000), D, R)
+    assert [b for b, _ in r.floors] == ["High"]
+
+
+def test_two_deficits_conditional_high_floor():
+    ys = yrs((1e6, 1.05e6), (1e6, 1.05e6), (1e6, 0.9e6))
+    assert S.score_deficit(base(years=ys, reserves=900_000, funds_unrestricted=900_000, pb_expenditure=1.05e6), D, R).floors == []
+    assert [b for b, _ in S.score_deficit(base(years=ys, reserves=200_000, pb_expenditure=1.05e6), D, R).floors] == ["High"]
+    big = yrs((1e6, 1.2e6), (1e6, 1.2e6), (1e6, 0.9e6))  # cumulative 40% of income
+    assert [b for b, _ in S.score_deficit(base(years=big, reserves=5e6, funds_unrestricted=5e6, pb_expenditure=1.2e6), D, R).floors] == ["High"]
+
+
+def test_nil_reserves_with_unrestricted_funds_not_severe():
+    r = S.score_deficit(base(years=DEF3, reserves=0, funds_unrestricted=3_000_000, pb_expenditure=1.05e6), D, R)
+    assert [b for b, _ in r.floors] == ["High"]
+
+
+def test_floors_can_be_disabled():
+    r = S.score_deficit(base(years=DEF3, reserves=100_000, pb_expenditure=1.05e6), {**D, "enable_floors": False}, R)
+    assert r.floors == [] and r.score >= D["streak_score"]["3"]
+
+
+def test_deficit_no_data():
+    assert S.score_deficit(base(years=None), D, R).score is None
+
+
+# ------------------------------------------------------------------ 2. reserves
+def test_reserve_months_curve():
+    r = S.score_reserves(base(reserves=75_000, pb_expenditure=900_000), R)  # 1.0 month
+    assert r.score == pytest.approx(70) and "1.0 months" in r.reasons[0]
+
+
+def test_reserves_capped_at_unrestricted():
+    r = S.score_reserves(base(reserves=900_000, funds_unrestricted=75_000, pb_expenditure=900_000), R)
+    assert r.score == pytest.approx(70) and "capped" in r.reasons[0]
+
+
+def test_negative_unrestricted_is_severe():
+    r = S.score_reserves(base(funds_unrestricted=-1), R)
+    assert r.score == 100 and r.floors[0][0] == "Severe"
+
+
+def test_nil_reserves():
+    assert S.score_reserves(base(reserves=0, funds_unrestricted=50_000), R).score == 75
+    assert S.score_reserves(base(reserves=0, funds_unrestricted=0), R).score == 100
+
+
+def test_reserves_missing():
+    assert S.score_reserves(base(reserves=None), R).score is None
+
+
+# ------------------------------------------------------------------ 3. filings
+@pytest.mark.parametrize("status,score,floor", [("Submission Double Default", 100, True), ("Submission Overdue", 75, False),
+                                                 ("Submission Received Late", 35, False), ("Submission Received", 0, False),
+                                                 ("Suppressed", 0, False)])
+def test_filing_status(status, score, floor):
+    r = S.score_filings(base(reporting_status=status), CFG["filings"])
+    assert r.score == score and bool(r.floors) == floor
+
+
+def test_late_history_takes_max():
+    r = S.score_filings(base(late_count=2), CFG["filings"])
+    assert r.score == 40 and "2 of the last 5" in r.reasons[0]
+
+
+def test_point_in_time_status_reconstructed():
+    f = base(reporting_status=None, point_in_time=True, pit_overdue=True, pit_double_default=False)
+    assert S.score_filings(f, CFG["filings"]).score == 75
+
+
+# ------------------------------------------------------------------ 4. regulatory
+def test_insolvent_severe():
+    r = S.score_regulatory(base(insolvent=True), CFG["regulatory"])
+    assert r.score == 100 and r.floors == [("Severe", "Marked insolvent on the register")]
+
+
+def test_suppressed_scored_here():
+    assert S.score_regulatory(base(reporting_status="Suppressed"), CFG["regulatory"]).score == 50
+
+
+def test_inquiry_recency():
+    rec = S.score_regulatory(base(reports=[{"name": "STATEMENT OF INQUIRY", "published": dt.date(2025, 6, 1)}]), CFG["regulatory"])
+    old = S.score_regulatory(base(reports=[{"name": "STATEMENT OF INQUIRY", "published": dt.date(2019, 6, 1)}]), CFG["regulatory"])
+    assert rec.score == 80 and rec.floors[0][0] == "High" and old.score == 40 and not old.floors
+
+
+def test_qualified_accounts():
+    assert S.score_regulatory(base(years=yrs((1, 1), (1, 1), qualified=(0,))), CFG["regulatory"]).score == 40
+    assert S.score_regulatory(base(years=yrs((1, 1), (1, 1), qualified=(1,))), CFG["regulatory"]).score == 20
+
+
+def test_regulatory_clean():
+    assert S.score_regulatory(base(), CFG["regulatory"]).score == 0
+
+
+# ------------------------------------------------------------------ 5. trustees
+def test_trustee_counts():
+    T = CFG["trustees"]
+    assert S.score_trustees(base(n_trustees=2, n_recent=0), T).score == 60
+    assert S.score_trustees(base(n_trustees=2, n_recent=0, has_corporate_trustee=True), T).score == 20
+    assert S.score_trustees(base(n_trustees=0), T).score == 80
+
+
+def test_trustee_turnover():
+    T = CFG["trustees"]
+    assert S.score_trustees(base(n_trustees=8, n_recent=2), T).score == 0
+    assert S.score_trustees(base(n_trustees=8, n_recent=4), T).score == pytest.approx(70)
+
+
+def test_trustees_skipped_point_in_time():
+    assert S.score_trustees(base(point_in_time=True), CFG["trustees"]).score is None
+
+
+# ------------------------------------------------------------------ 6/7. income, extras
+def test_income_decline_persistent():
+    c = CFG["income_decline"]
+    r = S.score_income_decline(base(years=yrs((600e3, 1), (800e3, 1), (900e3, 1), (1e6, 1))), c)
+    expected = min(100, max(S.interp(c["yoy_fall_curve"], 25), S.interp(c["trend_fall_curve"], 40)) + 15)
+    assert r.score == pytest.approx(expected) and "persistent" in r.reasons[-1]
+
+
+def test_income_growth_zero():
+    assert S.score_income_decline(base(), CFG["income_decline"]).score == 0
+
+
+def test_cost_growth():
+    r = S.score_cost_growth(base(years=yrs((1e6, 1.5e6), (1, 1), (1, 1), (1e6, 1e6))), CFG["cost_growth"])
+    assert r.score == pytest.approx(70)
+
+
+def test_liquidity():
+    assert S.score_liquidity(base(assets_cash=50_000), CFG["liquidity"]).score == pytest.approx(60)
+    assert S.score_liquidity(base(creditors_1yr=0), CFG["liquidity"]).score is None
+
+
+def test_govt_dependency():
+    assert S.score_govt_dependency(base(govt_income=950_000), CFG["govt_dependency"]).score == pytest.approx(65)
+    assert S.score_govt_dependency(base(govt_income=500_000), CFG["govt_dependency"]).score == 0
+
+
+def test_pension_flag_scored_but_zero_weight():
+    assert S.score_pension(base(db_pension=-200_000), CFG["pension"]).score == pytest.approx(50)
+    out = S.score_charity(base(db_pension=-200_000), CFG)
+    assert out["score_pension"] == 50 and CFG["weights"]["pension"] == 0
+
+
+# ------------------------------------------------------------------ overall
+def test_healthy_charity_low():
+    out = S.score_charity(base(), CFG)
+    assert out["band"] == "Low" and out["band_floor_reason"] is None
+
+
+def test_floor_raises_band_with_reason_first():
+    out = S.score_charity(base(insolvent=True), CFG)
+    assert out["band"] == "Severe" and out["overall_score"] >= CFG["bands"]["floor_score"]["Severe"]
+    assert out["summary"].startswith("Band raised to Severe: Marked insolvent")
+
+
+def test_missing_factors_reweighted_and_listed():
+    out = S.score_charity(base(reserves=None, assets_cash=None), CFG)
+    assert {"reserves", "liquidity"} <= set(out["missing_factors"]) and out["score_reserves"] is None
+
+
+def test_band_boundaries():
+    b = CFG["bands"]
+    assert [S.band_for(x, CFG) for x in (b["moderate"] - .1, b["moderate"], b["high"], b["severe"])] == \
+           ["Low", "Moderate", "High", "Severe"]

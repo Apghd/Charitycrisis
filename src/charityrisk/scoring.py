@@ -1,0 +1,349 @@
+"""Pure scoring rules: one charity's features (a dict) -> factor scores, reasons, band.
+
+Each factor returns FactorResult(score 0-100 or None if no data, plain-English reasons,
+band floors). No I/O here, so every rule is unit-tested in tests/test_scoring.py.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+BANDS = ["Low", "Moderate", "High", "Severe"]
+
+
+@dataclass
+class FactorResult:
+    score: float | None
+    reasons: list[str] = field(default_factory=list)
+    floors: list[tuple[str, str]] = field(default_factory=list)  # (band, reason)
+
+
+# ----------------------------------------------------------------- helpers
+def val(x: Any) -> Any:
+    """Normalise pandas/numpy values: missing -> None, arrays -> lists, numpy scalars -> python."""
+    if x is None:
+        return None
+    if hasattr(x, "tolist") and getattr(x, "ndim", 0) >= 1:
+        return x.tolist()
+    if isinstance(x, float) and math.isnan(x):
+        return None
+    if str(x) in ("NaT", "nan", "<NA>"):
+        return None
+    if hasattr(x, "item") and not isinstance(x, (list, dict, str)):
+        try:
+            return x.item()
+        except (ValueError, AttributeError):
+            return x
+    return x
+
+
+def interp(curve, x: float) -> float:
+    pts = sorted(curve)
+    if x <= pts[0][0]:
+        return float(pts[0][1])
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x <= x1:
+            return float(y1 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+    return float(pts[-1][1])
+
+
+def step(table: dict, n: int) -> float:
+    return max([float(s) for k, s in table.items() if n >= int(k)], default=0.0)
+
+
+def money(x: float | None) -> str:
+    if x is None:
+        return "n/a"
+    s, x = ("-" if x < 0 else ""), abs(x)
+    return f"{s}£{x / 1e6:.1f}m" if x >= 1e6 else f"{s}£{x / 1e3:.0f}k" if x >= 1e3 else f"{s}£{x:.0f}"
+
+
+def years(f: dict) -> list[dict]:
+    out = []
+    for y in val(f.get("years")) or []:
+        y = {k: val(v) for k, v in dict(y).items()}
+        if y.get("income") is not None:
+            out.append(y)
+    return out
+
+
+def free_reserves(f: dict, cfg_reserves: dict) -> tuple[float | None, bool]:
+    """(reserves used for scoring, capped?) Reserves above unrestricted funds are capped."""
+    r, u = val(f.get("reserves")), val(f.get("funds_unrestricted"))
+    if r is None:
+        return None, False
+    if cfg_reserves.get("cap_at_unrestricted") and u is not None and r > max(u, 0):
+        return max(u, 0.0), True
+    return r, False
+
+
+def reserve_months(f: dict, cfg_reserves: dict) -> float | None:
+    r, _ = free_reserves(f, cfg_reserves)
+    e = val(f.get("pb_expenditure"))
+    if r is None or not e or e <= 0:
+        return None
+    return r / e * 12
+
+
+def streak(ys: list[dict]) -> int:
+    n = 0
+    for y in ys:
+        if y.get("expenditure") is not None and y["expenditure"] > y["income"]:
+            n += 1
+        else:
+            break
+    return n
+
+
+# ----------------------------------------------------------------- 1. deficits
+def score_deficit(f: dict, c: dict, cr: dict) -> FactorResult:
+    ys = years(f)
+    if not ys or ys[0].get("expenditure") is None or ys[0]["income"] <= 0:
+        return FactorResult(None, ["No usable income/expenditure for the latest year"])
+    y0 = ys[0]
+    deficit = y0["expenditure"] - y0["income"]
+    pct = deficit / y0["income"] * 100
+    if deficit <= 0:
+        return FactorResult(0.0, [f"Surplus of {money(-deficit)} ({-pct:.0f}% of income) in latest year"])
+    n = streak(ys)
+    res = FactorResult(interp(c["curve"], pct), [f"Deficit of {money(deficit)} ({pct:.0f}% of income) in latest year"])
+    if n >= 2:
+        res.score = max(res.score, step(c["streak_score"], n))
+        res.reasons.append(f"Deficit in each of the last {n} years" + (" (all years available)" if n == len(ys) else ""))
+    r, _ = free_reserves(f, cr)
+    if r is not None and r / deficit >= c["mitigation_cover_years"]:
+        res.score *= c["mitigation_multiplier"]
+        res.reasons.append(f"Mitigated: free reserves cover {r / deficit:.1f} years of this deficit")
+    if not c.get("enable_floors", True) or n < c["high_floor_streak"]:
+        return res
+    rm = reserve_months(f, cr)
+    u = val(f.get("funds_unrestricted"))
+    if val(f.get("reserves")) == 0 and u is not None and u > 0:
+        rm = None  # nil reserves with positive unrestricted funds: likely unfilled, treat as unknown
+    cum_pct = sum(y["expenditure"] - y["income"] for y in ys[:n]) / y0["income"] * 100
+    if n >= c["severe_floor_streak"]:
+        if rm is not None and rm < c["severe_floor_max_reserve_months"]:
+            res.floors.append(("Severe", f"{n} consecutive deficits with free reserves of {rm:.1f} months"))
+        else:
+            res.floors.append(("High", f"{n} consecutive deficits"))
+    elif (rm is not None and rm < c["high_floor_max_reserve_months"]) or cum_pct >= c["high_floor_min_cum_deficit_pct"]:
+        why = f"free reserves of {rm:.1f} months" if rm is not None and rm < c["high_floor_max_reserve_months"] \
+            else f"cumulative deficits of {cum_pct:.0f}% of income"
+        res.floors.append(("High", f"{n} consecutive deficits with {why}"))
+    return res
+
+
+# ----------------------------------------------------------------- 2. reserves
+def score_reserves(f: dict, c: dict) -> FactorResult:
+    u, e, raw = val(f.get("funds_unrestricted")), val(f.get("pb_expenditure")), val(f.get("reserves"))
+    if u is not None and u < 0:
+        return FactorResult(float(c["negative_unrestricted_score"]), [f"Negative unrestricted funds ({money(u)})"],
+                            [(c["negative_unrestricted_floor"], f"Negative unrestricted funds ({money(u)})")])
+    if raw is None or not e or e <= 0:
+        return FactorResult(None, ["Free reserves or expenditure not reported in Part B"])
+    if raw == 0:
+        if u is None or u <= 0:
+            return FactorResult(float(c["nil_and_no_unrestricted_score"]), ["Free reserves nil and no unrestricted funds"])
+        return FactorResult(float(c["nil_reserves_score"]),
+                            [f"Free reserves reported as nil (unrestricted funds {money(u)}, which may be designated or fixed assets)"])
+    r, capped = free_reserves(f, c)
+    m = r / e * 12
+    reason = f"Free reserves {m:.1f} months of expenditure ({money(r)})"
+    if capped:
+        reason += f"; reported figure {money(raw)} capped at unrestricted funds"
+    return FactorResult(interp(c["curve_months"], m), [reason])
+
+
+# ----------------------------------------------------------------- 3. filings
+STATUS_TEXT = {"Submission Double Default": "Double default: annual returns missing for two consecutive years",
+               "Submission Overdue": "Annual return currently overdue",
+               "Submission Received Late": "Latest annual return received late"}
+
+
+def score_filings(f: dict, c: dict) -> FactorResult:
+    status, late = val(f.get("reporting_status")), val(f.get("late_count"))
+    if status is None and val(f.get("point_in_time")):
+        status = ("Submission Double Default" if val(f.get("pit_double_default")) else
+                  "Submission Overdue" if val(f.get("pit_overdue")) else
+                  "Submission Received Late" if val(f.get("pit_latest_late")) else None)
+    if status is None and late is None:
+        return FactorResult(None, ["No filing history"])
+    res = FactorResult(float(c["status_score"].get(status, 0)) if status else 0.0)
+    if status in STATUS_TEXT:
+        res.reasons.append(STATUS_TEXT[status])
+    elif status == "Suppressed":
+        res.reasons.append("Reporting suppressed by the Commission (scored under Regulatory)")
+    if late:
+        res.score = max(res.score, step(c["late_count_score"], int(late)))
+        res.reasons.append(f"{int(late)} of the last {int(val(f.get('cycles_seen')) or late)} annual returns late or missing")
+    if not res.reasons:
+        res.reasons.append("Filings up to date")
+    if status == "Submission Double Default" and c.get("double_default_floor"):
+        res.floors.append((c["double_default_floor"], "Double default on annual returns"))
+    return res
+
+
+# ----------------------------------------------------------------- 4. regulatory
+def score_regulatory(f: dict, c: dict) -> FactorResult:
+    parts = []
+    if val(f.get("insolvent")):
+        parts.append((c["insolvent_score"], "Marked insolvent on the register"))
+    if val(f.get("in_administration")):
+        parts.append((c["administration_score"], "Marked in administration on the register"))
+    if val(f.get("cio_is_dissolved")):
+        parts.append((c["cio_dissolution_score"], "CIO dissolution notice issued"))
+    if val(f.get("reporting_status")) == "Suppressed":
+        parts.append((c["suppressed_reporting_score"], "Reporting suppressed by the Commission"))
+    ys = years(f)
+    if ys and ys[0].get("qualified"):
+        parts.append((c["qualified_latest_score"], "Latest accounts carry a qualified opinion"))
+    elif any(y.get("qualified") for y in ys[1:]):
+        parts.append((c["qualified_earlier_score"], "Qualified accounts in an earlier year"))
+    as_of = val(f.get("as_of"))
+    for rep in val(f.get("reports")) or []:
+        rep = dict(rep)
+        name, pub = rep.get("name"), val(rep.get("published"))
+        base = float(c["report_score"].get(name, 0))
+        if not base:
+            continue
+        old = bool(as_of and isinstance(pub, dt.date) and (as_of - pub).days / 365.25 > c["report_lookback_years"])
+        parts.append((base * (c["older_report_multiplier"] if old else 1), f"{name.title()} published {pub}"))
+    if not parts:
+        tail = "" if not val(f.get("point_in_time")) else " (current-only flags not available historically)"
+        return FactorResult(0.0, ["No regulatory flags in the register extract" + tail])
+    parts.sort(key=lambda p: -p[0])
+    res = FactorResult(float(parts[0][0]), [p[1] for p in parts])
+    if res.score >= c["severe_floor_min_score"]:
+        res.floors.append(("Severe", parts[0][1]))
+    elif res.score >= c["high_floor_min_score"]:
+        res.floors.append(("High", parts[0][1]))
+    return res
+
+
+# ----------------------------------------------------------------- 5. trustees
+def score_trustees(f: dict, c: dict) -> FactorResult:
+    if val(f.get("point_in_time")):
+        return FactorResult(None, ["Past trustee boards are not published"])
+    n = val(f.get("n_trustees"))
+    if not n:
+        return FactorResult(float(c["none_listed_score"]), ["No trustees listed on the register"])
+    n, recent = int(n), int(val(f.get("n_recent")) or 0)
+    parts = []
+    if n < c["min_trustees"]:
+        if val(f.get("has_corporate_trustee")):
+            parts.append((c["under_min_with_corporate_score"], f"Only {n} trustee(s), including a corporate trustee"))
+        else:
+            parts.append((c["under_min_score"], f"Only {n} trustee(s) (fewer than {c['min_trustees']})"))
+    if n >= c["turnover_min_board"] and recent:
+        share = recent / n
+        parts.append((interp(c["turnover_curve"], share),
+                      f"{recent} of {n} trustees ({share:.0%}) appointed in the last {c['turnover_window_months']} months"))
+    if not parts or max(p[0] for p in parts) == 0:
+        return FactorResult(0.0, [f"{n} trustees; {recent} appointed in the last {c['turnover_window_months']} months"])
+    parts.sort(key=lambda p: -p[0])
+    return FactorResult(float(parts[0][0]), [p[1] for p in parts])
+
+
+# ----------------------------------------------------------------- 6. income decline
+def score_income_decline(f: dict, c: dict) -> FactorResult:
+    ys = years(f)
+    if len(ys) < 2 or ys[1]["income"] <= 0:
+        return FactorResult(None, ["Fewer than two years of income"])
+    yoy = (ys[0]["income"] / ys[1]["income"] - 1) * 100
+    score = interp(c["yoy_fall_curve"], -yoy)
+    reasons = [f"Income {'down' if yoy < 0 else 'up'} {abs(yoy):.0f}% on the prior year"]
+    if len(ys) >= 4 and ys[3]["income"] > 0:
+        tr = (ys[0]["income"] / ys[3]["income"] - 1) * 100
+        score = max(score, interp(c["trend_fall_curve"], -tr))
+        reasons.append(f"Income {'down' if tr < 0 else 'up'} {abs(tr):.0f}% over 3 years")
+        if yoy <= -c["persistent_threshold"] and tr <= -c["persistent_threshold"]:
+            score = min(100.0, score + c["persistent_bonus"])
+            reasons.append("Decline is persistent (1-year and 3-year)")
+    return FactorResult(score, reasons)
+
+
+# ----------------------------------------------------------------- 7. extras
+def score_cost_growth(f: dict, c: dict) -> FactorResult:
+    ys = years(f)
+    if len(ys) < 4 or not ys[3]["income"] or not ys[3].get("expenditure") or ys[0].get("expenditure") is None:
+        return FactorResult(None, ["Fewer than four years of income and expenditure"])
+    gi = (ys[0]["income"] / ys[3]["income"] - 1) * 100
+    ge = (ys[0]["expenditure"] / ys[3]["expenditure"] - 1) * 100
+    return FactorResult(interp(c["curve"], ge - gi), [f"Spending {ge:+.0f}% vs income {gi:+.0f}% over 3 years"])
+
+
+def score_liquidity(f: dict, c: dict) -> FactorResult:
+    cash, cred = val(f.get("assets_cash")), val(f.get("creditors_1yr"))
+    if cash is None or cred is None or abs(cred) < c["min_creditors"]:
+        return FactorResult(None, ["Cash or short-term creditors not reported"])
+    ratio = cash / abs(cred)
+    return FactorResult(interp(c["curve"], ratio),
+                        [f"Cash covers {ratio:.2f}x creditors due within a year ({money(cash)} vs {money(abs(cred))})"])
+
+
+def score_govt_dependency(f: dict, c: dict) -> FactorResult:
+    g, inc = val(f.get("govt_income")), val(f.get("pa_income"))
+    if g is None or not inc or inc <= 0:
+        return FactorResult(None, ["Government income not reported"])
+    share = min(g / inc, 1.0)
+    return FactorResult(interp(c["curve"], share), [f"Government contracts and grants {share:.0%} of income"])
+
+
+def score_pension(f: dict, c: dict) -> FactorResult:
+    p, funds = val(f.get("db_pension")), val(f.get("funds_total"))
+    if p is None:
+        return FactorResult(None, ["Pension position not reported"])
+    if p >= 0:
+        return FactorResult(0.0, ["No defined-benefit pension deficit reported"])
+    share = -p / funds if funds and funds > 0 else 1.0
+    return FactorResult(interp(c["curve"], share), [f"Defined-benefit pension deficit {money(-p)} ({share:.0%} of total funds)"])
+
+
+FACTOR_LABELS = {"deficit": "Deficits", "reserves": "Reserves", "filings": "Late/missing filings",
+                 "regulatory": "Regulatory", "income_decline": "Income decline", "liquidity": "Liquidity",
+                 "cost_growth": "Spending vs income", "trustees": "Trustees",
+                 "govt_dependency": "Government dependency", "pension": "Pension deficit"}
+
+FACTORS: dict[str, Callable[[dict, dict], FactorResult]] = {
+    "deficit": lambda f, cfg: score_deficit(f, cfg["deficit"], cfg["reserves"]),
+    "reserves": lambda f, cfg: score_reserves(f, cfg["reserves"]),
+    "filings": lambda f, cfg: score_filings(f, cfg["filings"]),
+    "regulatory": lambda f, cfg: score_regulatory(f, cfg["regulatory"]),
+    "income_decline": lambda f, cfg: score_income_decline(f, cfg["income_decline"]),
+    "liquidity": lambda f, cfg: score_liquidity(f, cfg["liquidity"]),
+    "cost_growth": lambda f, cfg: score_cost_growth(f, cfg["cost_growth"]),
+    "trustees": lambda f, cfg: score_trustees(f, cfg["trustees"]),
+    "govt_dependency": lambda f, cfg: score_govt_dependency(f, cfg["govt_dependency"]),
+    "pension": lambda f, cfg: score_pension(f, cfg["pension"]),
+}
+
+
+def band_for(score: float, cfg: dict) -> str:
+    b = cfg["bands"]
+    return "Severe" if score >= b["severe"] else "High" if score >= b["high"] else "Moderate" if score >= b["moderate"] else "Low"
+
+
+def score_charity(f: dict, cfg: dict) -> dict:
+    w = cfg["weights"]
+    res = {k: fn(f, cfg) for k, fn in FACTORS.items()}
+    used = {k: r for k, r in res.items() if r.score is not None and w.get(k, 0) > 0}
+    wsum = sum(w[k] for k in used)
+    weighted = sum(w[k] * r.score for k, r in used.items()) / wsum if wsum else 0.0
+    overall, band, floor_reason = weighted, band_for(weighted, cfg), None
+    floors = [fl for r in res.values() for fl in r.floors]
+    if floors:
+        top = max(floors, key=lambda fl: BANDS.index(fl[0]))
+        if BANDS.index(top[0]) > BANDS.index(band):
+            overall, band = max(weighted, float(cfg["bands"]["floor_score"][top[0]])), top[0]
+            floor_reason = f"Band raised to {top[0]}: {top[1]}"
+    ranked = sorted(used.items(), key=lambda kv: -w[kv[0]] * kv[1].score)
+    bits = ([floor_reason] if floor_reason else []) + [r.reasons[0] for _, r in ranked if r.score >= 40][:3]
+    out = {"overall_score": round(overall, 1), "weighted_score": round(weighted, 1), "band": band,
+           "band_floor_reason": floor_reason, "summary": "; ".join(bits) or "No factor scored above moderate",
+           "missing_factors": [k for k, r in res.items() if r.score is None and w.get(k, 0) > 0]}
+    for k, r in res.items():
+        out[f"score_{k}"] = None if r.score is None else round(r.score, 1)
+        out[f"reasons_{k}"] = r.reasons
+    return out
