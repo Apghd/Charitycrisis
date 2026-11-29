@@ -325,6 +325,21 @@ def band_for(score: float, cfg: dict) -> str:
     return "Severe" if score >= b["severe"] else "High" if score >= b["high"] else "Moderate" if score >= b["moderate"] else "Low"
 
 
+def floored_score(weighted: float, band: str, cfg: dict) -> float:
+    """Score for a charity whose band was raised by a floor.
+
+    Placed inside the floor band in proportion to its weighted score, so floored charities
+    are ranked by their other evidence instead of all tying at the floor value:
+        score = floor + (band ceiling - floor) * weighted / 100, capped below the next band.
+    """
+    b = cfg["bands"]
+    floor = float(b["floor_score"][band])
+    ceiling = {"Moderate": b["high"], "High": b["severe"], "Severe": 100.0}[band]
+    if band != "Severe":
+        ceiling -= 0.1
+    return min(floor + (ceiling - floor) * max(weighted, 0.0) / 100.0, ceiling)
+
+
 def score_charity(f: dict, cfg: dict) -> dict:
     w = cfg["weights"]
     res = {k: fn(f, cfg) for k, fn in FACTORS.items()}
@@ -336,7 +351,7 @@ def score_charity(f: dict, cfg: dict) -> dict:
     if floors:
         top = max(floors, key=lambda fl: BANDS.index(fl[0]))
         if BANDS.index(top[0]) > BANDS.index(band):
-            overall, band = max(weighted, float(cfg["bands"]["floor_score"][top[0]])), top[0]
+            overall, band = floored_score(weighted, top[0], cfg), top[0]
             floor_reason = f"Band raised to {top[0]}: {top[1]}"
     ranked = sorted(used.items(), key=lambda kv: -w[kv[0]] * kv[1].score)
     bits = ([floor_reason] if floor_reason else []) + [r.reasons[0] for _, r in ranked if r.score >= 40][:3]

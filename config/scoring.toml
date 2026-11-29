@@ -2,7 +2,7 @@
 # Curves are lists of [x, score] points, linearly interpolated and clamped at the ends.
 # Record every change, with its evidence, in docs/config_changelog.md.
 
-version = "2026.11-s2"
+version = "2026.11-s2b"
 
 [scope]
 min_latest_income = 500000          # GBP, strictly greater than
@@ -16,7 +16,9 @@ main_charities_only = true          # linked_charity_number = 0
 moderate = 20
 high = 35
 severe = 50
-floor_score = { High = 35, Severe = 50 }   # score a band floor raises the charity to
+floor_score = { High = 35, Severe = 50 }   # bottom of the band a floor raises a charity into.
+# Within that band the charity is placed by its weighted score:
+#   score = floor + (band ceiling - floor) * weighted / 100   (see scoring.floored_score)
 
 [size_bands]   # label = lower bound of latest income (GBP)
 "£0.5m–£1m" = 500000

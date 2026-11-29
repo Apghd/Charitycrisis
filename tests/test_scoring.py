@@ -246,6 +246,21 @@ def test_floor_raises_band_with_reason_first():
     assert out["summary"].startswith("Band raised to Severe: Marked insolvent")
 
 
+def test_floored_score_stays_in_band_and_orders_by_weighted():
+    b = CFG["bands"]
+    sev = [S.floored_score(w, "Severe", CFG) for w in (0, 20, 49.9)]
+    hi = [S.floored_score(w, "High", CFG) for w in (0, 20, 34.9)]
+    assert sev == sorted(sev) and sev[0] == b["floor_score"]["Severe"] and all(b["severe"] <= x <= 100 for x in sev)
+    assert hi == sorted(hi) and hi[0] == b["floor_score"]["High"] and all(b["high"] <= x < b["severe"] for x in hi)
+
+
+def test_floored_charities_no_longer_tie():
+    a = S.score_charity(base(insolvent=True), CFG)
+    worse = S.score_charity(base(insolvent=True, reserves=10_000, funds_unrestricted=10_000, assets_cash=10_000,
+                                 years=yrs((600e3, 900e3), (1e6, 900e3), (1e6, 900e3), (1e6, 900e3))), CFG)
+    assert a["band"] == worse["band"] == "Severe" and worse["overall_score"] > a["overall_score"]
+
+
 def test_missing_factors_reweighted_and_listed():
     out = S.score_charity(base(reserves=None, assets_cash=None), CFG)
     assert {"reserves", "liquidity"} <= set(out["missing_factors"]) and out["score_reserves"] is None
