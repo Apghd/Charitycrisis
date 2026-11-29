@@ -100,6 +100,18 @@ def test_two_deficits_conditional_high_floor():
     assert [b for b, _ in S.score_deficit(base(years=big, reserves=5e6, funds_unrestricted=5e6, pb_expenditure=1.2e6), D, R).floors] == ["High"]
 
 
+def test_streak_high_floors_can_be_switched_off():
+    c = {**D, "streak_high_floors": False, "severe_floor_max_reserve_months": 1}
+    ample = S.score_deficit(base(years=DEF3, reserves=2e6, funds_unrestricted=2e6, pb_expenditure=1.05e6), c, R)
+    thin = S.score_deficit(base(years=DEF3, reserves=50_000, pb_expenditure=1.05e6), c, R)
+    assert ample.floors == [] and [b for b, _ in thin.floors] == ["Severe"]
+
+
+def test_summary_does_not_repeat_floor_reason():
+    out = S.score_charity(base(funds_unrestricted=-20_000), CFG)
+    assert out["summary"].count("Negative unrestricted funds") == 1
+
+
 def test_nil_reserves_with_unrestricted_funds_not_severe():
     r = S.score_deficit(base(years=DEF3, reserves=0, funds_unrestricted=3_000_000, pb_expenditure=1.05e6), D, R)
     assert [b for b, _ in r.floors] == ["High"]
@@ -133,6 +145,12 @@ def test_negative_unrestricted_is_severe():
 def test_nil_reserves():
     assert S.score_reserves(base(reserves=0, funds_unrestricted=50_000), R).score == 75
     assert S.score_reserves(base(reserves=0, funds_unrestricted=0), R).score == 100
+
+
+def test_thin_reserves_floor_optional():
+    f = base(reserves=50_000, pb_expenditure=900_000)  # 0.7 months
+    assert S.score_reserves(f, R).floors == []
+    assert S.score_reserves(f, {**R, "thin_floor_max_months": 1}).floors[0][0] == "High"
 
 
 def test_reserves_missing():

@@ -1,0 +1,122 @@
+# Proposal A: live config with deficit-streak band floors off (streaks still raise the deficit factor score).
+# Charity risk scoring: ALL weights and thresholds live here.
+# Curves are lists of [x, score] points, linearly interpolated and clamped at the ends.
+# Record every change, with its evidence, in docs/config_changelog.md.
+
+version = "proposal-A-no-streak-floors"
+
+[scope]
+min_latest_income = 500000          # GBP, strictly greater than
+registration_status = "Registered"
+main_charities_only = true          # linked_charity_number = 0
+
+[bands]
+# Overall score -> band (lower bound inclusive). See docs/stage2_scoring.md for why
+# these are lower than a 25/50/75 split: a weighted average of 10 factors, most of them
+# 0 for a typical charity, rarely exceeds 60 even for clearly distressed charities.
+moderate = 20
+high = 35
+severe = 50
+floor_score = { High = 35, Severe = 50 }   # bottom of the band a floor raises a charity into.
+# Within that band the charity is placed by its weighted score:
+#   score = floor + (band ceiling - floor) * weighted / 100   (see scoring.floored_score)
+
+[size_bands]   # label = lower bound of latest income (GBP)
+"£0.5m–£1m" = 500000
+"£1m–£5m" = 1000000
+"£5m–£10m" = 5000000
+"£10m–£50m" = 10000000
+"£50m+" = 50000000
+
+# Factor weights (sum to 1). A factor with no data is dropped and the rest re-normalised.
+[weights]
+deficit = 0.20
+reserves = 0.20
+filings = 0.12
+regulatory = 0.12
+income_decline = 0.12
+liquidity = 0.08
+cost_growth = 0.06
+trustees = 0.05
+govt_dependency = 0.05
+pension = 0.00        # flag only (Stage 1 §4): shown in reasons, not scored
+
+# ------------------------------------------------------------------ 1. Deficits
+[deficit]
+curve = [[0, 0], [5, 25], [10, 45], [20, 65], [30, 85], [50, 100]]   # latest deficit, % of income
+streak_score = { 2 = 50, 3 = 70, 4 = 80, 5 = 90 }                     # minimum factor score by streak
+mitigation_cover_years = 3        # free reserves >= 3 years of the deficit ...
+mitigation_multiplier = 0.5       # ... halve the factor score
+enable_floors = false
+high_floor_streak = 2                   # >=2 deficits -> High if reserves < 6 months
+high_floor_max_reserve_months = 6       #   or cumulative deficits >= 25% of latest income
+high_floor_min_cum_deficit_pct = 25
+severe_floor_streak = 3                 # >=3 deficits -> Severe if reserves < 3 months, else High
+severe_floor_max_reserve_months = 3
+streak_high_floors = true              # false: keep only the Severe streak floor above
+
+# ------------------------------------------------------------------ 2. Reserves
+[reserves]
+curve_months = [[0, 90], [1, 70], [3, 40], [6, 15], [12, 0]]   # free reserves, months of expenditure
+cap_at_unrestricted = true            # reserves > unrestricted funds is impossible by definition
+negative_unrestricted_score = 100
+negative_unrestricted_floor = "Severe"
+nil_reserves_score = 75               # reserves = 0 but unrestricted funds > 0 (possibly unfilled)
+nil_and_no_unrestricted_score = 100   # reserves = 0 and unrestricted funds <= 0
+thin_floor_max_months = 0             # >0: free reserves under this many months raise the band (0 = off)
+thin_floor_band = "High"
+
+# ------------------------------------------------------------------ 3. Filings
+[filings]
+status_score = { "Submission Double Default" = 100, "Submission Overdue" = 75, "Submission Received Late" = 35 }
+history_cycles = 5
+late_count_score = { 1 = 15, 2 = 40, 3 = 60 }    # late/missing returns in last 5 due cycles (3 = 3+)
+double_default_floor = "High"
+
+# ------------------------------------------------------------------ 4. Regulatory
+[regulatory]
+insolvent_score = 100
+administration_score = 100
+cio_dissolution_score = 100
+suppressed_reporting_score = 50
+qualified_latest_score = 40
+qualified_earlier_score = 20
+report_score = { "INTERIM MANAGER" = 90, "STATEMENT OF INQUIRY" = 80, "OFFICIAL WARNING" = 70, "INQUIRY REPORT (SORI)" = 60, "REGULATORY CASE REPORT" = 40 }
+report_lookback_years = 3
+older_report_multiplier = 0.5
+severe_floor_min_score = 90
+high_floor_min_score = 70
+
+# ------------------------------------------------------------------ 5. Trustees
+[trustees]
+none_listed_score = 80
+min_trustees = 3
+under_min_score = 60
+under_min_with_corporate_score = 20
+turnover_window_months = 12
+turnover_min_board = 4
+turnover_curve = [[0.33, 0], [0.34, 40], [0.5, 70], [0.75, 90], [1.0, 100]]
+
+# ------------------------------------------------------------------ 6. Income decline
+[income_decline]
+yoy_fall_curve = [[0, 0], [10, 15], [20, 50], [35, 75], [50, 100]]
+trend_fall_curve = [[0, 0], [10, 20], [20, 50], [40, 80], [60, 100]]   # latest vs 3 years earlier
+persistent_threshold = 20
+persistent_bonus = 15
+
+# ------------------------------------------------------------------ 7a. Spending outpacing income
+[cost_growth]
+curve = [[10, 0], [25, 40], [50, 70], [100, 90]]   # pp gap: 3-yr spending growth minus income growth
+
+# ------------------------------------------------------------------ 7b. Liquidity
+[liquidity]
+curve = [[0, 90], [0.5, 60], [1.0, 25], [1.5, 0]]   # cash / creditors due within one year
+min_creditors = 1
+
+# ------------------------------------------------------------------ 7c. Government dependency
+[govt_dependency]
+curve = [[0.75, 0], [0.76, 40], [0.9, 60], [1.0, 70]]   # govt contracts + grants share of income
+
+# ------------------------------------------------------------------ 7d. Pension (flag only, weight 0)
+[pension]
+curve = [[0, 0], [0.1, 20], [0.25, 50], [0.5, 80], [1.0, 100]]   # DB deficit / total funds

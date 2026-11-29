@@ -123,11 +123,13 @@ def score_deficit(f: dict, c: dict, cr: dict) -> FactorResult:
     if val(f.get("reserves")) == 0 and u is not None and u > 0:
         rm = None  # nil reserves with positive unrestricted funds: likely unfilled, treat as unknown
     cum_pct = sum(y["expenditure"] - y["income"] for y in ys[:n]) / y0["income"] * 100
+    if n >= c["severe_floor_streak"] and rm is not None and rm < c["severe_floor_max_reserve_months"]:
+        res.floors.append(("Severe", f"{n} consecutive deficits with free reserves of {rm:.1f} months"))
+        return res
+    if not c.get("streak_high_floors", True):
+        return res
     if n >= c["severe_floor_streak"]:
-        if rm is not None and rm < c["severe_floor_max_reserve_months"]:
-            res.floors.append(("Severe", f"{n} consecutive deficits with free reserves of {rm:.1f} months"))
-        else:
-            res.floors.append(("High", f"{n} consecutive deficits"))
+        res.floors.append(("High", f"{n} consecutive deficits"))
     elif (rm is not None and rm < c["high_floor_max_reserve_months"]) or cum_pct >= c["high_floor_min_cum_deficit_pct"]:
         why = f"free reserves of {rm:.1f} months" if rm is not None and rm < c["high_floor_max_reserve_months"] \
             else f"cumulative deficits of {cum_pct:.0f}% of income"
@@ -153,7 +155,10 @@ def score_reserves(f: dict, c: dict) -> FactorResult:
     reason = f"Free reserves {m:.1f} months of expenditure ({money(r)})"
     if capped:
         reason += f"; reported figure {money(raw)} capped at unrestricted funds"
-    return FactorResult(interp(c["curve_months"], m), [reason])
+    res = FactorResult(interp(c["curve_months"], m), [reason])
+    if c.get("thin_floor_max_months", 0) and m < c["thin_floor_max_months"]:
+        res.floors.append((c["thin_floor_band"], f"Free reserves of only {m:.1f} months"))
+    return res
 
 
 # ----------------------------------------------------------------- 3. filings
@@ -354,7 +359,8 @@ def score_charity(f: dict, cfg: dict) -> dict:
             overall, band = floored_score(weighted, top[0], cfg), top[0]
             floor_reason = f"Band raised to {top[0]}: {top[1]}"
     ranked = sorted(used.items(), key=lambda kv: -w[kv[0]] * kv[1].score)
-    bits = ([floor_reason] if floor_reason else []) + [r.reasons[0] for _, r in ranked if r.score >= 40][:3]
+    bits = ([floor_reason] if floor_reason else []) + \
+        [r.reasons[0] for _, r in ranked if r.score >= 40 and not (floor_reason and r.reasons[0] in floor_reason)][:3]
     out = {"overall_score": round(overall, 1), "weighted_score": round(weighted, 1), "band": band,
            "band_floor_reason": floor_reason, "summary": "; ".join(bits) or "No factor scored above moderate",
            "missing_factors": [k for k, r in res.items() if r.score is None and w.get(k, 0) > 0]}

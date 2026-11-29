@@ -52,6 +52,7 @@ high_floor_max_reserve_months = 6       #   or cumulative deficits >= 25% of lat
 high_floor_min_cum_deficit_pct = 25
 severe_floor_streak = 3                 # >=3 deficits -> Severe if reserves < 3 months, else High
 severe_floor_max_reserve_months = 3
+streak_high_floors = true              # false: keep only the Severe streak floor above
 
 # ------------------------------------------------------------------ 2. Reserves
 [reserves]
@@ -61,6 +62,8 @@ negative_unrestricted_score = 100
 negative_unrestricted_floor = "Severe"
 nil_reserves_score = 75               # reserves = 0 but unrestricted funds > 0 (possibly unfilled)
 nil_and_no_unrestricted_score = 100   # reserves = 0 and unrestricted funds <= 0
+thin_floor_max_months = 0             # >0: free reserves under this many months raise the band (0 = off)
+thin_floor_band = "High"
 
 # ------------------------------------------------------------------ 3. Filings
 [filings]
