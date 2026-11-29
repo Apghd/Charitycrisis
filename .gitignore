@@ -1,0 +1,7 @@
+# Raw Charity Commission extracts are never committed
+data/raw/
+data/work/
+*.zip
+publicextract.*.json
+__pycache__/
+.venv/
