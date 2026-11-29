@@ -3,7 +3,7 @@
 # points and clamped to the end values outside them.
 # Change log: record every change to weights/thresholds in docs/config_changelog.md.
 
-version = "2026.11-stage2b"
+version = "2026.11-stage3"
 
 [scope]
 min_latest_income = 500000          # GBP, strictly greater than
@@ -32,7 +32,7 @@ floor_score = { High = 35, Severe = 50 }
 # re-normalised (the reason text says which factors were missing).
 [weights]
 deficit = 0.20
-reserves = 0.20
+reserves = 0.22
 filings = 0.12
 regulatory = 0.12
 income_decline = 0.12
@@ -40,7 +40,7 @@ liquidity = 0.08
 cost_growth = 0.06
 trustees = 0.05
 govt_dependency = 0.03
-pension = 0.02
+pension = 0.00          # stage 3: no signal (AUC 0.48); shown as a flag only
 
 # ---------------------------------------------------------------- 1. Deficits
 [deficit]
@@ -53,7 +53,7 @@ streak_score = { 2 = 50, 3 = 70, 4 = 80, 5 = 90 }
 mitigation_cover_years = 3
 mitigation_multiplier = 0.5
 # Band floors (conditional, see docs/stage1_field_mapping.md section 4)
-enable_floors = true
+enable_floors = false   # stage 3: streak floors predicted failure BELOW base rate
 high_floor_streak = 2
 high_floor_max_reserve_months = 6       # ...and reserves under this, OR
 high_floor_min_cum_deficit_pct = 25     # ...cumulative streak deficit >= this % of latest income

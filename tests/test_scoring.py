@@ -9,6 +9,8 @@ from charityrisk.config import load_config, size_band  # noqa: E402
 from charityrisk import scoring as S  # noqa: E402
 
 CFG = load_config()
+# Deficit floors are switched off in the live config (stage 3) but remain a supported option.
+DEF_FLOORS = {**CFG["deficit"], "enable_floors": True}
 AS_OF = dt.date(2026, 11, 29)
 
 
@@ -78,7 +80,7 @@ def test_single_deficit_uses_curve():
 def test_three_deficits_thin_reserves_is_severe_floor():
     f = base(years=yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000)),
              reserves=100_000, pb_expenditure=1_050_000)  # ~1.1 months
-    r = S.score_deficit(f, CFG["deficit"])
+    r = S.score_deficit(f, DEF_FLOORS)
     assert ("Severe" in [b for b, _ in r.floors])
     assert "last 3 years" in " ".join(r.reasons)
     assert r.score >= CFG["deficit"]["streak_score"]["3"]
@@ -87,7 +89,7 @@ def test_three_deficits_thin_reserves_is_severe_floor():
 def test_three_deficits_strong_reserves_no_floor():
     f = base(years=yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000)),
              reserves=2_000_000, pb_expenditure=1_050_000)  # ~23 months, cum deficit 15%
-    r = S.score_deficit(f, CFG["deficit"])
+    r = S.score_deficit(f, DEF_FLOORS)
     assert r.floors == []
     assert any("No band floor" in x for x in r.reasons)
 
@@ -95,27 +97,34 @@ def test_three_deficits_strong_reserves_no_floor():
 def test_three_deficits_moderate_reserves_high_floor():
     f = base(years=yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000)),
              reserves=600_000, pb_expenditure=1_050_000)  # ~6.9 months
-    r = S.score_deficit(f, CFG["deficit"])
+    r = S.score_deficit(f, DEF_FLOORS)
     assert [b for b, _ in r.floors] == ["High"]
 
 
 def test_two_deficits_floor_only_when_thin_or_large():
     ys = yrs((1_000_000, 1_050_000), (1_000_000, 1_050_000), (1_000_000, 900_000))
-    thick = S.score_deficit(base(years=ys, reserves=900_000, pb_expenditure=1_050_000), CFG["deficit"])
-    thin = S.score_deficit(base(years=ys, reserves=200_000, pb_expenditure=1_050_000), CFG["deficit"])
+    thick = S.score_deficit(base(years=ys, reserves=900_000, pb_expenditure=1_050_000), DEF_FLOORS)
+    thin = S.score_deficit(base(years=ys, reserves=200_000, pb_expenditure=1_050_000), DEF_FLOORS)
     assert thick.floors == []
     assert [b for b, _ in thin.floors] == ["High"]
     big = S.score_deficit(base(years=yrs((1_000_000, 1_200_000), (1_000_000, 1_200_000), (1, 0)),
-                               reserves=5_000_000, pb_expenditure=1_200_000), CFG["deficit"])
+                               reserves=5_000_000, pb_expenditure=1_200_000), DEF_FLOORS)
     assert [b for b, _ in big.floors] == ["High"]  # cumulative 40% >= 25%
 
 
 def test_nil_reserves_with_positive_unrestricted_not_severe():
     f = base(years=yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000)),
              reserves=0, funds_unrestricted=3_000_000, pb_expenditure=1_050_000)
-    r = S.score_deficit(f, CFG["deficit"])
+    r = S.score_deficit(f, DEF_FLOORS)
     assert [b for b, _ in r.floors] == ["High"]
     assert "not reliably reported" in r.floors[0][1]
+
+
+def test_live_config_has_no_deficit_floors_but_streak_still_scores():
+    f = base(years=yrs(*[(1_000_000, 1_050_000)] * 3, (1_000_000, 900_000)),
+             reserves=100_000, pb_expenditure=1_050_000)
+    r = S.score_deficit(f, CFG["deficit"])
+    assert r.floors == [] and r.score >= CFG["deficit"]["streak_score"]["3"]
 
 
 def test_deficit_mitigated_by_large_reserves():
