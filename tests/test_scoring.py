@@ -158,7 +158,7 @@ def test_thin_reserves_floor():
 
 def test_live_streak_rules():
     thin = S.score_deficit(base(years=DEF3, reserves=50_000, pb_expenditure=1.05e6), D, R)       # 0.6 months
-    mid = S.score_deficit(base(years=DEF3, reserves=200_000, pb_expenditure=1.05e6), D, R)       # 2.3 months
+    mid = S.score_deficit(base(years=DEF3, reserves=120_000, pb_expenditure=1.05e6), D, R)       # 1.4 months, no mitigation
     two = S.score_deficit(base(years=yrs((1e6, 1.05e6), (1e6, 1.05e6), (1, 0)), reserves=50_000, pb_expenditure=1.05e6), D, R)
     assert [b for b, _ in thin.floors] == ["Severe"] and mid.floors == [] and two.floors == []
     assert mid.score >= D["streak_score"]["3"]  # streak still raises the factor score
