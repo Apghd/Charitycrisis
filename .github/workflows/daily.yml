@@ -1,0 +1,63 @@
+name: Daily register update
+
+on:
+  schedule:
+    - cron: "23 5 * * *"   # 05:23 UTC daily; the extract is dated 00:00 the same day
+  workflow_dispatch:
+
+permissions:
+  contents: write    # commit dated snapshots
+  pages: write       # deploy the site
+  id-token: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Download extract, score, snapshot, build site data
+        run: python scripts/pipeline.py
+
+      - name: Assemble site
+        run: python scripts/build_site.py
+
+      - name: Commit dated snapshots (never the raw extract)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots data/reference
+          if git diff --cached --quiet; then
+            echo "No new snapshot (extract unchanged)."
+          else
+            git commit -m "Data: register snapshot $(date -u +%F)"
+            for i in 1 2 3 4; do git push && break; sleep $((i*10)); git pull --rebase; done
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

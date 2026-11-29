@@ -5,3 +5,5 @@ data/work/
 publicextract.*.json
 __pycache__/
 .venv/
+work/
+site/
