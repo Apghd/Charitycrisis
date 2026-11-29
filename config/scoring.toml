@@ -2,7 +2,7 @@
 # Curves are lists of [x, score] points, linearly interpolated and clamped at the ends.
 # Record every change, with its evidence, in docs/config_changelog.md.
 
-version = "2026.11-s2b"
+version = "2026.11-s3"
 
 [scope]
 min_latest_income = 500000          # GBP, strictly greater than
@@ -29,16 +29,16 @@ floor_score = { High = 35, Severe = 50 }   # bottom of the band a floor raises a
 
 # Factor weights (sum to 1). A factor with no data is dropped and the rest re-normalised.
 [weights]
-deficit = 0.20
-reserves = 0.20
-filings = 0.12
+deficit = 0.12
+reserves = 0.25
+filings = 0.15
 regulatory = 0.12
-income_decline = 0.12
+income_decline = 0.14
 liquidity = 0.08
-cost_growth = 0.06
+cost_growth = 0.04
 trustees = 0.05
 govt_dependency = 0.05
-pension = 0.00        # flag only (Stage 1 §4): shown in reasons, not scored
+pension = 0.00
 
 # ------------------------------------------------------------------ 1. Deficits
 [deficit]
@@ -51,8 +51,8 @@ high_floor_streak = 2                   # >=2 deficits -> High if reserves < 6 m
 high_floor_max_reserve_months = 6       #   or cumulative deficits >= 25% of latest income
 high_floor_min_cum_deficit_pct = 25
 severe_floor_streak = 3                 # >=3 deficits -> Severe if reserves < 3 months, else High
-severe_floor_max_reserve_months = 3
-streak_high_floors = true              # false: keep only the Severe streak floor above
+severe_floor_max_reserve_months = 1
+streak_high_floors = false             # false: keep only the Severe streak floor above
 
 # ------------------------------------------------------------------ 2. Reserves
 [reserves]
@@ -62,7 +62,7 @@ negative_unrestricted_score = 100
 negative_unrestricted_floor = "Severe"
 nil_reserves_score = 75               # reserves = 0 but unrestricted funds > 0 (possibly unfilled)
 nil_and_no_unrestricted_score = 100   # reserves = 0 and unrestricted funds <= 0
-thin_floor_max_months = 0             # >0: free reserves under this many months raise the band (0 = off)
+thin_floor_max_months = 1             # >0: free reserves under this many months raise the band (0 = off)
 thin_floor_band = "High"
 
 # ------------------------------------------------------------------ 3. Filings

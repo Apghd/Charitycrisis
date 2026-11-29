@@ -10,6 +10,8 @@ from charityrisk.config import load_config, size_band  # noqa: E402
 
 CFG = load_config()
 D, R = CFG["deficit"], CFG["reserves"]
+# The optional streak floors (off in the live config since Stage 3) are still tested via this variant.
+D_ALL = {**D, "enable_floors": True, "streak_high_floors": True, "severe_floor_max_reserve_months": 3}
 
 
 def yrs(*pairs, qualified=()):
@@ -83,21 +85,21 @@ def test_streak_minimum_score_and_reason():
 
 
 def test_three_deficits_thin_reserves_severe_floor():
-    r = S.score_deficit(base(years=DEF3, reserves=100_000, pb_expenditure=1_050_000), D, R)
+    r = S.score_deficit(base(years=DEF3, reserves=100_000, pb_expenditure=1_050_000), D_ALL, R)
     assert [b for b, _ in r.floors] == ["Severe"]
 
 
 def test_three_deficits_ample_reserves_high_floor():
-    r = S.score_deficit(base(years=DEF3, reserves=2_000_000, funds_unrestricted=2_000_000, pb_expenditure=1_050_000), D, R)
+    r = S.score_deficit(base(years=DEF3, reserves=2_000_000, funds_unrestricted=2_000_000, pb_expenditure=1_050_000), D_ALL, R)
     assert [b for b, _ in r.floors] == ["High"]
 
 
 def test_two_deficits_conditional_high_floor():
     ys = yrs((1e6, 1.05e6), (1e6, 1.05e6), (1e6, 0.9e6))
-    assert S.score_deficit(base(years=ys, reserves=900_000, funds_unrestricted=900_000, pb_expenditure=1.05e6), D, R).floors == []
-    assert [b for b, _ in S.score_deficit(base(years=ys, reserves=200_000, pb_expenditure=1.05e6), D, R).floors] == ["High"]
+    assert S.score_deficit(base(years=ys, reserves=900_000, funds_unrestricted=900_000, pb_expenditure=1.05e6), D_ALL, R).floors == []
+    assert [b for b, _ in S.score_deficit(base(years=ys, reserves=200_000, pb_expenditure=1.05e6), D_ALL, R).floors] == ["High"]
     big = yrs((1e6, 1.2e6), (1e6, 1.2e6), (1e6, 0.9e6))  # cumulative 40% of income
-    assert [b for b, _ in S.score_deficit(base(years=big, reserves=5e6, funds_unrestricted=5e6, pb_expenditure=1.2e6), D, R).floors] == ["High"]
+    assert [b for b, _ in S.score_deficit(base(years=big, reserves=5e6, funds_unrestricted=5e6, pb_expenditure=1.2e6), D_ALL, R).floors] == ["High"]
 
 
 def test_streak_high_floors_can_be_switched_off():
@@ -113,7 +115,7 @@ def test_summary_does_not_repeat_floor_reason():
 
 
 def test_nil_reserves_with_unrestricted_funds_not_severe():
-    r = S.score_deficit(base(years=DEF3, reserves=0, funds_unrestricted=3_000_000, pb_expenditure=1.05e6), D, R)
+    r = S.score_deficit(base(years=DEF3, reserves=0, funds_unrestricted=3_000_000, pb_expenditure=1.05e6), D_ALL, R)
     assert [b for b, _ in r.floors] == ["High"]
 
 
@@ -147,10 +149,19 @@ def test_nil_reserves():
     assert S.score_reserves(base(reserves=0, funds_unrestricted=0), R).score == 100
 
 
-def test_thin_reserves_floor_optional():
+def test_thin_reserves_floor():
     f = base(reserves=50_000, pb_expenditure=900_000)  # 0.7 months
-    assert S.score_reserves(f, R).floors == []
-    assert S.score_reserves(f, {**R, "thin_floor_max_months": 1}).floors[0][0] == "High"
+    assert S.score_reserves(f, R).floors[0][0] == "High"            # live config: on at 1 month
+    assert S.score_reserves(f, {**R, "thin_floor_max_months": 0}).floors == []
+    assert S.score_reserves(base(reserves=100_000, pb_expenditure=900_000), R).floors == []  # 1.3 months
+
+
+def test_live_streak_rules():
+    thin = S.score_deficit(base(years=DEF3, reserves=50_000, pb_expenditure=1.05e6), D, R)       # 0.6 months
+    mid = S.score_deficit(base(years=DEF3, reserves=200_000, pb_expenditure=1.05e6), D, R)       # 2.3 months
+    two = S.score_deficit(base(years=yrs((1e6, 1.05e6), (1e6, 1.05e6), (1, 0)), reserves=50_000, pb_expenditure=1.05e6), D, R)
+    assert [b for b, _ in thin.floors] == ["Severe"] and mid.floors == [] and two.floors == []
+    assert mid.score >= D["streak_score"]["3"]  # streak still raises the factor score
 
 
 def test_reserves_missing():
