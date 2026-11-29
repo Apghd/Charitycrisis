@@ -1,0 +1,197 @@
+{
+ "months": 12,
+ "cohorts": [
+  "2025-11-29"
+ ],
+ "by_band": [
+  {
+   "band": "Low",
+   "n": 10145,
+   "failure": 0.00099,
+   "merger": 0.00345,
+   "other": 0.0002,
+   "failure_lift": 0.45438
+  },
+  {
+   "band": "Moderate",
+   "n": 3417,
+   "failure": 0.00234,
+   "merger": 0.00556,
+   "other": 0.00117,
+   "failure_lift": 1.07924
+  },
+  {
+   "band": "High",
+   "n": 728,
+   "failure": 0.01511,
+   "merger": 0.00962,
+   "other": 0.00275,
+   "failure_lift": 6.96519
+  },
+  {
+   "band": "Severe",
+   "n": 461,
+   "failure": 0.00651,
+   "merger": 0.00651,
+   "other": 0.00217,
+   "failure_lift": 2.9998
+  }
+ ],
+ "auc": {
+  "overall": {
+   "auc_failure": 0.718057867382295,
+   "ci": [
+    0.6222462534712073,
+    0.8144442784169288
+   ],
+   "auc_fail_or_merger": 0.632634268736495,
+   "coverage": 1.0
+  },
+  "weighted (no floors)": {
+   "auc_failure": 0.7188519090970854,
+   "ci": [
+    0.6237134018680148,
+    0.8200538220530378
+   ],
+   "auc_fail_or_merger": 0.6348512310929149,
+   "coverage": 1.0
+  },
+  "deficit": {
+   "auc_failure": 0.5889252411848631,
+   "ci": [
+    0.49573831192197654,
+    0.6766964536173036
+   ],
+   "auc_fail_or_merger": 0.581888291823041,
+   "coverage": 1.0
+  },
+  "reserves": {
+   "auc_failure": 0.6626485161136796,
+   "ci": [
+    0.5712222576903072,
+    0.7584518914663063
+   ],
+   "auc_fail_or_merger": 0.5641527673449878,
+   "coverage": 0.9992542878448919
+  },
+  "filings": {
+   "auc_failure": 0.5202222146600421,
+   "ci": [
+    0.4396526925187186,
+    0.6148535417519314
+   ],
+   "auc_fail_or_merger": 0.518063079613553,
+   "coverage": 0.9982374076333808
+  },
+  "regulatory": {
+   "auc_failure": 0.5337849887899994,
+   "ci": [
+    0.4862921701181137,
+    0.5802808832331489
+   ],
+   "auc_fail_or_merger": 0.5121570425338338,
+   "coverage": 1.0
+  },
+  "income_decline": {
+   "auc_failure": 0.5935636010542378,
+   "ci": [
+    0.48975614129392037,
+    0.6898600646016376
+   ],
+   "auc_fail_or_merger": 0.5927493707736593,
+   "coverage": 0.9794590197274761
+  },
+  "liquidity": {
+   "auc_failure": 0.6681175026631467,
+   "ci": [
+    0.588802887766579,
+    0.7576169608312485
+   ],
+   "auc_fail_or_merger": 0.5530531464201315,
+   "coverage": 0.9778320113890584
+  },
+  "cost_growth": {
+   "auc_failure": 0.4711419970583665,
+   "ci": [
+    0.37283634289209716,
+    0.5847976426262684
+   ],
+   "auc_fail_or_merger": 0.5097780685275294,
+   "coverage": 0.8947190021015524
+  },
+  "trustees": {
+   "auc_failure": NaN,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "auc_fail_or_merger": NaN,
+   "coverage": 0.0
+  },
+  "govt_dependency": {
+   "auc_failure": 0.5245508409785933,
+   "ci": [
+    0.47943755443047625,
+    0.587067017456452
+   ],
+   "auc_fail_or_merger": 0.502172419971333,
+   "coverage": 0.9997288319435971
+  },
+  "pension": {
+   "auc_failure": 0.513138890776864,
+   "ci": [
+    0.4814122383799946,
+    0.5483886197487006
+   ],
+   "auc_fail_or_merger": 0.4976096917878354,
+   "coverage": 0.9995932479153956
+  }
+ },
+ "logit": {
+  "deficit": {
+   "coef": 0.463626842947586,
+   "implied": 0.10276871885095018,
+   "current": 0.12
+  },
+  "reserves": {
+   "coef": 0.9013466526205189,
+   "implied": 0.19979481805128185,
+   "current": 0.22
+  },
+  "filings": {
+   "coef": 0.6697536819993343,
+   "implied": 0.14845932432898332,
+   "current": 0.18
+  },
+  "regulatory": {
+   "coef": 0.8272007100457485,
+   "implied": 0.1833594376536315,
+   "current": 0.12
+  },
+  "income_decline": {
+   "coef": 0.619681104005723,
+   "implied": 0.13736010786159367,
+   "current": 0.14
+  },
+  "liquidity": {
+   "coef": 0.6577826999465665,
+   "implied": 0.1458058056476033,
+   "current": 0.08
+  },
+  "cost_growth": {
+   "coef": -0.30463887230541664,
+   "implied": 0.0,
+   "current": 0.04
+  },
+  "govt_dependency": {
+   "coef": 0.3719698212699959,
+   "implied": 0.08245178760595626,
+   "current": 0.05
+  },
+  "pension": {
+   "coef": -0.12068698719814873,
+   "implied": 0.0,
+   "current": 0.0
+  }
+ }
+}

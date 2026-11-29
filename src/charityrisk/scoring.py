@@ -130,6 +130,8 @@ def score_deficit(f: dict, c: dict) -> FactorResult:
         res.reasons.append(f"Mitigated: reserves cover {reserves / deficit:.1f} years of this deficit")
     res.score = score
     # Conditional band floors
+    if not c.get("enable_floors", True):
+        return res
     cum = sum(y["expenditure"] - y["income"] for y in ys[:streak]) if streak else 0
     cum_pct = cum / y0["income"] * 100
     u = _v(f.get("funds_unrestricted"))

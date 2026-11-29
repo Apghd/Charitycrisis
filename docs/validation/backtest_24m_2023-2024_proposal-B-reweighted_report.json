@@ -1,0 +1,193 @@
+{
+ "months": 24,
+ "cohorts": [
+  "2023-11-29",
+  "2024-11-29"
+ ],
+ "by_band": [
+  {
+   "band": "Low",
+   "n": 19775,
+   "failure": 0.00298,
+   "merger": 0.00809,
+   "other": 0.00157,
+   "failure_lift": 0.6071
+  },
+  {
+   "band": "Moderate",
+   "n": 5473,
+   "failure": 0.00713,
+   "merger": 0.00822,
+   "other": 0.00274,
+   "failure_lift": 1.44998
+  },
+  {
+   "band": "High",
+   "n": 946,
+   "failure": 0.01691,
+   "merger": 0.02537,
+   "other": 0.0074,
+   "failure_lift": 3.44154
+  },
+  {
+   "band": "Severe",
+   "n": 869,
+   "failure": 0.02186,
+   "merger": 0.01496,
+   "other": 0.00345,
+   "failure_lift": 4.44896
+  }
+ ],
+ "auc": {
+  "overall": {
+   "auc_failure": 0.6965692173247824,
+   "ci": [
+    0.6498309654101242,
+    0.7354261418527099
+   ],
+   "auc_fail_or_merger": 0.5963522182254196,
+   "coverage": 1.0
+  },
+  "weighted (no floors)": {
+   "auc_failure": 0.6986003813842069,
+   "ci": [
+    0.6527045686285616,
+    0.7391690006738897
+   ],
+   "auc_fail_or_merger": 0.5977208233413269,
+   "coverage": 1.0
+  },
+  "deficit": {
+   "auc_failure": 0.5702623621809816,
+   "ci": [
+    0.5196125333420106,
+    0.6211495755356263
+   ],
+   "auc_fail_or_merger": 0.559705085931255,
+   "coverage": 1.0
+  },
+  "reserves": {
+   "auc_failure": 0.6482761998702843,
+   "ci": [
+    0.5992136798336943,
+    0.695432025168324
+   ],
+   "auc_fail_or_merger": 0.5606400971268966,
+   "coverage": 0.9992979344492481
+  },
+  "filings": {
+   "auc_failure": 0.5648598983142396,
+   "ci": [
+    0.526356568276614,
+    0.5993135167195521
+   ],
+   "auc_fail_or_merger": 0.5403615609684456,
+   "coverage": 0.9986697705354174
+  },
+  "regulatory": {
+   "auc_failure": 0.4983181123994539,
+   "ci": [
+    0.49050675371087665,
+    0.5106184608677536
+   ],
+   "auc_fail_or_merger": 0.5096274480415668,
+   "coverage": 1.0
+  },
+  "income_decline": {
+   "auc_failure": 0.5761637436539001,
+   "ci": [
+    0.5253467141174762,
+    0.6223007937024315
+   ],
+   "auc_fail_or_merger": 0.5464770527540247,
+   "coverage": 0.9380334774415253
+  },
+  "liquidity": {
+   "auc_failure": 0.5812403702707329,
+   "ci": [
+    0.5336455162446617,
+    0.6245712213794913
+   ],
+   "auc_fail_or_merger": 0.5078516260828718,
+   "coverage": 0.9793444924805085
+  },
+  "cost_growth": {
+   "auc_failure": 0.5431372549019607,
+   "ci": [
+    0.26628862957904786,
+    0.7969297727544151
+   ],
+   "auc_fail_or_merger": 0.4472155448717949,
+   "coverage": 0.03162990060229834
+  },
+  "trustees": {
+   "auc_failure": NaN,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "auc_fail_or_merger": NaN,
+   "coverage": 0.0
+  },
+  "govt_dependency": {
+   "auc_failure": 0.5349492374374143,
+   "ci": [
+    0.5020490555095701,
+    0.5621565814133324
+   ],
+   "auc_fail_or_merger": 0.5170082336919175,
+   "coverage": 0.9996674426338543
+  },
+  "pension": {
+   "auc_failure": 0.4816142790110492,
+   "ci": [
+    0.4707085527947253,
+    0.49560932836368427
+   ],
+   "auc_fail_or_merger": 0.4865659094884674,
+   "coverage": 0.9996304918153938
+  }
+ },
+ "logit": {
+  "deficit": {
+   "coef": 0.5251085026069414,
+   "implied": 0.08848620993477761,
+   "current": 0.12
+  },
+  "reserves": {
+   "coef": 1.1505011076480767,
+   "implied": 0.19387132761349454,
+   "current": 0.22
+  },
+  "filings": {
+   "coef": 1.896809756175624,
+   "implied": 0.319632048344349,
+   "current": 0.18
+  },
+  "regulatory": {
+   "coef": -0.3359222186862557,
+   "implied": 0.0,
+   "current": 0.12
+  },
+  "income_decline": {
+   "coef": 0.9659097844170778,
+   "implied": 0.16276578181016774,
+   "current": 0.14
+  },
+  "liquidity": {
+   "coef": 0.35110811432411604,
+   "implied": 0.05916534613255554,
+   "current": 0.08
+  },
+  "govt_dependency": {
+   "coef": 1.044916833551503,
+   "implied": 0.17607928616465549,
+   "current": 0.05
+  },
+  "pension": {
+   "coef": -0.7519544556565528,
+   "implied": 0.0,
+   "current": 0.0
+  }
+ }
+}

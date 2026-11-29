@@ -53,6 +53,7 @@ streak_score = { 2 = 50, 3 = 70, 4 = 80, 5 = 90 }
 mitigation_cover_years = 3
 mitigation_multiplier = 0.5
 # Band floors (conditional, see docs/stage1_field_mapping.md section 4)
+enable_floors = true
 high_floor_streak = 2
 high_floor_max_reserve_months = 6       # ...and reserves under this, OR
 high_floor_min_cum_deficit_pct = 25     # ...cumulative streak deficit >= this % of latest income
