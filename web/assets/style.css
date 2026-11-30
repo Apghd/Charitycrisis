@@ -287,17 +287,17 @@ footer.site { color: var(--ink-2); font-size: 12px; padding: 20px 0 44px; border
   #list tbody tr:not(.detail-row):not(.empty-row)::after { content: ""; order: 6; flex: 0 0 100%; height: 0; } /* line break before the facts line */
   #list tbody tr:not(.detail-row):not(.empty-row):focus-within { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
   #list tbody tr:not(.detail-row) td { border: 0; padding: 2px 0; background: transparent !important; }
-  #list td:nth-child(1) { order: 1; flex: 0 0 var(--tog); align-self: flex-start; margin-left: calc(-1 * (var(--tog) + 8px)); } /* toggle sits in the indent */
-  #list td:nth-child(3) { order: 2; flex: 1 1 calc(100% - 84px); min-width: 0; overflow-wrap: break-word; font-weight: 600; } /* name */
-  #list td:nth-child(5) { order: 3; flex: 0 0 66px; align-self: flex-start; font-size: 20px; line-height: 1.1; text-align: right; } /* score */
-  #list td:nth-child(4) { order: 4; }                                                                  /* band */
-  #list td:nth-child(2) { order: 5; text-align: left; color: var(--ink-2); font-size: 12px; }         /* rank */
-  #list td:nth-child(2)::before { content: "Rank "; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
-  #list td:nth-child(6), #list td:nth-child(7), #list td:nth-child(8) { order: 7; flex: 0 0 auto; font-size: 12px; color: var(--ink-2); text-align: left; white-space: nowrap; }
-  #list td:nth-child(6)::after, #list td:nth-child(7)::after { content: " ·"; }                          /* separators end a line, never start one */
-  #list td:nth-child(8)::before { content: "Accounts to "; }
-  #list td.acct-none::before { content: ""; }
-  #list td:nth-child(9) { order: 9; flex: 1 1 100%; min-width: 0; max-width: none; padding-top: 6px !important;
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(1) { order: 1; flex: 0 0 var(--tog); align-self: flex-start; margin-left: calc(-1 * (var(--tog) + 8px)); } /* toggle sits in the indent */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(3) { order: 2; flex: 1 1 calc(100% - 84px); min-width: 0; overflow-wrap: break-word; font-weight: 600; } /* name */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(5) { order: 3; flex: 0 0 66px; align-self: flex-start; font-size: 20px; line-height: 1.1; text-align: right; } /* score */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(4) { order: 4; }                                                                  /* band */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(2) { order: 5; text-align: left; color: var(--ink-2); font-size: 12px; }         /* rank */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(2)::before { content: "Rank "; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(6), #list tr:not(.detail-row):not(.empty-row) > td:nth-child(7), #list tr:not(.detail-row):not(.empty-row) > td:nth-child(8) { order: 7; flex: 0 0 auto; font-size: 12px; color: var(--ink-2); text-align: left; white-space: nowrap; }
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(6)::after, #list tr:not(.detail-row):not(.empty-row) > td:nth-child(7)::after { content: " ·"; }                          /* separators end a line, never start one */
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(8)::before { content: "Accounts to "; }
+  #list tr:not(.detail-row):not(.empty-row) > td.acct-none::before { content: ""; }
+  #list tr:not(.detail-row):not(.empty-row) > td:nth-child(9) { order: 9; flex: 1 1 100%; min-width: 0; max-width: none; padding-top: 6px !important;
     border-top: 1px solid var(--rule) !important; margin-top: 6px; }
   #list tr.detail-row { display: block; margin: -10px 0 10px; border: 1px solid var(--line); border-top: 0; }
   #list tr.detail-row > td { display: block; width: 100%; border: 0; }
