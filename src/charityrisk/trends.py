@@ -2,7 +2,10 @@
 
 financial_trends: by accounts financial year (the year the financial period ENDS), for every
     main charity (registered or since removed) whose gross income that year exceeded the scope
-    threshold: number of filings, % running a deficit, median free reserves in months.
+    threshold: number of filings, % running a deficit, median free reserves in months (same rules
+    as the scoring; nil declarations alongside positive unrestricted funds are excluded as likely blank).
+    NOTE the population differs year to year: charities enter/leave the £500k band, and the extract
+    keeps only ~5-6 returns per charity, so early years cover fewer charities.
     Accounts are due 10 months after year end, so recent years are incomplete;
     `completeness` = filings that year / the most filings of any year. Years below 50%
     completeness at the START of the series (a retention artefact) are dropped; at the END
@@ -25,6 +28,7 @@ from .backtest import population_as_of
 from .config import size_band
 from .features import build_features
 from .run import score_frame
+from .scoring import reserve_months
 
 
 def _dims(df: pd.DataFrame, attrs: pd.DataFrame, cfg) -> pd.DataFrame:
@@ -48,10 +52,17 @@ def financial_trends(con, attrs: pd.DataFrame, cfg, min_n: int = 10) -> pd.DataF
             QUALIFY row_number() OVER (PARTITION BY h.organisation_number, h.fin_period_end_date
                                        ORDER BY h.date_annual_return_received DESC NULLS LAST) = 1)
         SELECT ar.*, year(ar.fy_end) AS fy_year, ar.expenditure > ar.income AS deficit,
-               CASE WHEN p.expenditure_total > 0 THEN
-                    least(p.reserves, greatest(coalesce(p.funds_unrestricted, p.reserves), 0)) / p.expenditure_total * 12 END AS reserve_months
+               p.reserves, p.funds_unrestricted, p.funds_total, p.funds_restricted, p.funds_endowment,
+               p.expenditure_total AS pb_expenditure
         FROM ar LEFT JOIN charity_annual_return_partb p
              ON p.organisation_number = ar.organisation_number AND p.fin_period_end_date::DATE = ar.fy_end""").df()
+    # Free reserves in months, using exactly the scoring's rules (capping, fund-split check).
+    # Filings declaring nil reserves while holding unrestricted funds are likely blank: excluded.
+    def months(r):
+        if r["reserves"] == 0 and (r["funds_unrestricted"] or 0) > 0:
+            return None
+        return reserve_months(r, cfg["reserves"])
+    df["reserve_months"] = [months(r) for r in df.to_dict("records")]
     g = _dims(df, attrs, cfg).groupby(["dimension", "group", "fy_year"]).agg(
         n=("organisation_number", "size"), pct_deficit=("deficit", "mean"),
         median_reserve_months=("reserve_months", "median")).reset_index()

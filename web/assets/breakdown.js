@@ -2,14 +2,8 @@
 // by the charity page. All figures come pre-computed from the pipeline (same helpers as the scoring).
 import { el, fmtDate, num } from "./common.js";
 
-// Accounting style: negatives in brackets, e.g. (£1.2m)
-export function acct(x) {
-  if (x == null || isNaN(x)) return "–";
-  const a = Math.abs(x);
-  const s = a >= 1e9 ? `£${(a / 1e9).toFixed(2)}bn` : a >= 1e6 ? `£${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1)}m`
-          : a >= 1e3 ? `£${Math.round(a / 1e3)}k` : `£${Math.round(a)}`;
-  return x < 0 ? `(${s})` : s;
-}
+export { money as acct } from "./common.js";
+import { money as acct } from "./common.js";
 const signedPct = (x, d = 0) => x == null || isNaN(x) ? "–" : `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(d)}%`;
 
 function stat(label, value, note, tone) {
@@ -81,8 +75,8 @@ export function scoreBuildUp(c, { allReasons = false } = {}) {
 
 export function detailPanel(c) {
   return el("div", { class: "detail-panel" },
-    el("h3", { style: "margin-top:0" }, "Key figures"), keyFigures(c),
-    el("h3", {}, "How the score adds up"), scoreBuildUp(c),
+    el("h2", { class: "panel-h", style: "margin-top:0" }, "Key figures"), keyFigures(c),
+    el("h2", { class: "panel-h" }, "How the score adds up"), scoreBuildUp(c),
     el("p", { class: "small" }, el("a", { href: `charity.html?org=${c.org}` }, "Full detail and 5-year chart →"), " · ",
       el("a", { href: c.register_url, rel: "noopener" }, "Official register entry ↗")));
 }

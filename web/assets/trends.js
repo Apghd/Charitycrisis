@@ -18,7 +18,7 @@ const COMPLETE = 0.9;  // a financial year with fewer filings than 90% of the bu
   const peak = years.indexOf(years.reduce((a, y) => ((fin.find(r => r.dimension === "All" && r.fy_year === y)?.n || 0) >
                                                       (fin.find(r => r.dimension === "All" && r.fy_year === a)?.n || 0) ? y : a), years[0]));
   const early = years.filter((y, i) => incomplete.has(i) && i < peak), late = years.filter((y, i) => incomplete.has(i) && i > peak);
-  const incNote = [early.length ? `FY${early.join(", FY")}: the extract keeps only about five years of returns per charity, so these years cover fewer charities.` : "",
+  const incNote = [early.length ? `FY${early.join(", FY")} cover fewer charities, for two reasons: the extract keeps only about five or six returns per charity, and some charities now over £500k were below it then.` : "",
                    late.length ? `FY${late.join(", FY")}: most charities have not filed accounts for this year yet.` : ""]
     .filter(Boolean).join(" ") + (incomplete.size ? " Hollow points are incomplete years; treat them as provisional." : "");
 
@@ -37,7 +37,7 @@ const COMPLETE = 0.9;  // a financial year with fewer filings than 90% of the bu
     $("c-reserves").append(tableView("Median free reserves (months)", [{ label: "Accounts year" }, { label: "Months", num: true }],
       f.map((r, i) => [cats[i], r?.median_reserve_months == null ? "–" : r.median_reserve_months.toFixed(2)])));
     const b = bands.filter(r => r.dimension === dim && r.group === g).sort((x, y) => x.as_of.localeCompare(y.as_of));
-    const segs = [["Low", "--band-low", "--band-ink-low"], ["Moderate", "--band-moderate", "--band-ink"], ["High", "--band-high", "--band-ink"], ["Severe", "--band-severe", "--band-ink"]]
+    const segs = [["Low", "--band-low", "--band-ink-low"], ["Moderate", "--band-moderate", "--band-ink-moderate"], ["High", "--band-high", "--band-ink"], ["Severe", "--band-severe", "--band-ink"]]
       .map(([n, color, ink]) => ({ name: n, color, ink, values: b.map(r => r[`pct_${n.toLowerCase()}`]) }));
     stackedBars($("c-bands"), { label: "Risk band shares by date", segments: segs,
       rows: b.map(r => ({ label: fmtDate(r.as_of), sub: `mostly FY${r.typical_accounts_year} accounts`, n: r.n })) });

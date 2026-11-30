@@ -54,10 +54,20 @@ def step(table: dict, n: int) -> float:
 
 
 def money(x: float | None) -> str:
+    """Accounting style: negatives in brackets, e.g. (£1.2m). Units chosen AFTER rounding, so
+    £999,600 shows as £1.0m, never £1000k."""
     if x is None:
         return "n/a"
-    s, x = ("-" if x < 0 else ""), abs(x)
-    return f"{s}£{x / 1e6:.1f}m" if x >= 1e6 else f"{s}£{x / 1e3:.0f}k" if x >= 1e3 else f"{s}£{x:.0f}"
+    a = abs(x)
+    if round(a / 1e6, 1) >= 1000:
+        s = f"£{a / 1e9:.2f}bn"
+    elif round(a / 1e3) >= 1000:
+        s = f"£{a / 1e6:.1f}m"
+    elif round(a) >= 1000:
+        s = f"£{a / 1e3:.0f}k"
+    else:
+        s = f"£{a:.0f}"
+    return f"({s})" if x < 0 and round(a) > 0 else s
 
 
 def years(f: dict) -> list[dict]:
@@ -69,13 +79,28 @@ def years(f: dict) -> list[dict]:
     return out
 
 
+def fund_split_missing(f: dict) -> bool:
+    """True when unrestricted funds are reported as 0 but the fund split is evidently not filled in:
+    restricted + endowment funds don't account for total funds (or the whole split is blank)."""
+    u, tot = val(f.get("funds_unrestricted")), val(f.get("funds_total"))
+    if u != 0 or not tot or tot <= 0:
+        return False
+    other = (val(f.get("funds_restricted")) or 0) + (val(f.get("funds_endowment")) or 0)
+    return other < 0.99 * tot
+
+
 def free_reserves(f: dict, cfg_reserves: dict) -> tuple[float | None, bool]:
-    """(reserves used for scoring, capped?) Reserves above unrestricted funds are capped."""
+    """(reserves used for scoring, capped?). Declared free reserves cannot exceed unrestricted funds
+    (Commission definition), so they are capped there. Exception: where unrestricted funds are 0
+    only because the fund split was not filled in, the cap is total funds instead."""
     r, u = val(f.get("reserves")), val(f.get("funds_unrestricted"))
     if r is None:
         return None, False
-    if cfg_reserves.get("cap_at_unrestricted") and u is not None and r > max(u, 0):
-        return max(u, 0.0), True
+    if not cfg_reserves.get("cap_at_unrestricted") or u is None:
+        return r, False
+    limit = (val(f.get("funds_total")) or 0) if fund_split_missing(f) else max(u, 0.0)
+    if r > limit:
+        return max(limit, 0.0), True
     return r, False
 
 
@@ -141,8 +166,8 @@ def score_deficit(f: dict, c: dict, cr: dict) -> FactorResult:
 def score_reserves(f: dict, c: dict) -> FactorResult:
     u, e, raw = val(f.get("funds_unrestricted")), val(f.get("pb_expenditure")), val(f.get("reserves"))
     if u is not None and u < 0:
-        return FactorResult(float(c["negative_unrestricted_score"]), [f"Negative unrestricted funds ({money(u)})"],
-                            [(c["negative_unrestricted_floor"], f"Negative unrestricted funds ({money(u)})")])
+        return FactorResult(float(c["negative_unrestricted_score"]), [f"Unrestricted funds are negative: {money(u)}"],
+                            [(c["negative_unrestricted_floor"], f"Unrestricted funds are negative: {money(u)}")])
     if raw is None or not e or e <= 0:
         return FactorResult(None, ["Free reserves or expenditure not reported in Part B"])
     if raw == 0:
@@ -153,8 +178,12 @@ def score_reserves(f: dict, c: dict) -> FactorResult:
     r, capped = free_reserves(f, c)
     m = r / e * 12
     reason = f"Free reserves {m:.1f} months of expenditure ({money(r)})"
-    if capped:
-        reason += f"; reported figure {money(raw)} capped at unrestricted funds"
+    if capped and fund_split_missing(f):
+        reason += f"; declared {money(raw)} capped at total funds (fund split not filled in)"
+    elif capped and u == 0:
+        reason += f"; declared {money(raw)} conflicts with the balance sheet, which shows no unrestricted funds"
+    elif capped:
+        reason += f"; declared {money(raw)} capped at unrestricted funds"
     res = FactorResult(interp(c["curve_months"], m), [reason])
     if c.get("thin_floor_max_months", 0) and m < c["thin_floor_max_months"]:
         res.floors.append((c["thin_floor_band"], f"Free reserves of only {m:.1f} months"))
@@ -185,8 +214,9 @@ def score_filings(f: dict, c: dict) -> FactorResult:
         res.reasons.append(f"{int(late)} of the last {int(val(f.get('cycles_seen')) or late)} annual returns late or missing")
     if not res.reasons:
         res.reasons.append("Filings up to date")
-    if status == "Submission Double Default" and c.get("double_default_floor"):
-        res.floors.append((c["double_default_floor"], "Double default on annual returns"))
+    floor = c.get("status_floor", {}).get(status)
+    if floor:
+        res.floors.append((floor, STATUS_TEXT.get(status, status)))
     return res
 
 
@@ -350,7 +380,9 @@ def score_charity(f: dict, cfg: dict) -> dict:
     res = {k: fn(f, cfg) for k, fn in FACTORS.items()}
     used = {k: r for k, r in res.items() if r.score is not None and w.get(k, 0) > 0}
     wsum = sum(w[k] for k in used)
-    weighted = sum(w[k] * r.score for k, r in used.items()) / wsum if wsum else 0.0
+    # Round once, here: the band is taken from the same 1-decimal score that is displayed,
+    # so a score shown as 20.0 can never sit in the band below.
+    weighted = round(sum(w[k] * r.score for k, r in used.items()) / wsum, 1) if wsum else 0.0
     overall, band, floor_reason = weighted, band_for(weighted, cfg), None
     floors = [fl for r in res.values() for fl in r.floors]
     if floors:

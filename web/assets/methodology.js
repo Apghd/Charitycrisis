@@ -1,4 +1,4 @@
-import { el, failNotice, header } from "./common.js";
+import { el, failNotice, getJSON, header } from "./common.js";
 
 const $ = id => document.getElementById(id);
 const DESC = {
@@ -33,8 +33,34 @@ const LABEL = { deficit: "Deficits", reserves: "Reserves", filings: "Late or mis
     ["Severe", `Insolvent, in administration, CIO dissolution notice, or interim manager appointed (regulatory score ${t.regulatory.severe_floor_min_score}+).`],
     ["High", `Free reserves under ${t.reserves.thin_floor_max_months} month of expenditure.`],
     ["High", `Statutory inquiry or official warning published in the last ${t.regulatory.report_lookback_years} years (regulatory score ${t.regulatory.high_floor_min_score}+).`],
-    ["High", "Double default: annual returns missing for two consecutive years."],
   ];
+  for (const [status, band] of Object.entries(t.filings.status_floor || {}))
+    fl.push([band, status === "Submission Double Default" ? "Double default: annual returns missing for two consecutive years."
+                     : status === "Submission Overdue" ? "Annual return currently overdue." : `${status}.`]);
+  fl.sort((a, b) => (a[0] === "Severe" ? 0 : 1) - (b[0] === "Severe" ? 0 : 1));
   if (t.deficit.streak_high_floors) fl.push(["High", "Repeated deficits (see configuration)."]);
+  renderBacktest(m);
   $("floors").replaceChildren(...fl.map(([band, txt]) => el("li", {}, el("strong", {}, `At least ${band}: `), txt)));
 })();
+
+// Back-test figures come from docs/validation/live_backtest.json (copied to data/backtest.json by the
+// pipeline), produced for the config in use; a mismatch is stated rather than hidden.
+async function renderBacktest(m) {
+  let bt;
+  try { bt = await getJSON("data/backtest.json"); } catch { $("bt-auc").textContent = "Back-test figures unavailable."; return; }
+  const p = bt.primary, f = (x, d = 1) => Number(x).toFixed(d);
+  $("bt-table").tBodies[0].replaceChildren(...p.by_band.map(b => el("tr", {},
+    el("td", {}, b.band), el("td", { class: "num" }, b.n.toLocaleString("en-GB")), el("td", { class: "num" }, `${f(b.failure_pct, 2)}%`),
+    el("td", { class: "num" }, `${f(b.lift)}×`), el("td", { class: "num" }, `${f(b.not_removed_pct)}%`))));
+  const sev = p.by_band.find(b => b.band === "Severe");
+  $("sev-not-removed").textContent = `about ${Math.round(sev.not_removed_pct)}%`;
+  $("sev-not-failed").textContent = `about ${Math.round(100 - sev.failure_pct)}%`;
+  $("bt-auc").replaceChildren(el("strong", {}, "Ranking power: "),
+    `AUC ${f(p.auc, 2)} (95% CI ${f(p.auc_ci[0], 2)}–${f(p.auc_ci[1], 2)}) on the 2023–24 cohorts, and ${f(bt.out_of_sample.auc, 2)} on an independent 2025 cohort over 12 months (0.5 = chance, 1.0 = perfect). That is useful for prioritising, but far from certain. Base failure rate: ${f(p.base_failure_pct, 2)}%.`);
+  $("bt-cover").replaceChildren(el("strong", {}, "Coverage: "),
+    `High plus Severe covers ${f(p.high_plus_share_pct, 0)}% of charities and contained ${f(p.high_plus_capture_pct, 0)}% of later failures.`);
+  $("bt-sample").replaceChildren(el("strong", {}, "Small samples: "),
+    `${p.failures} failures among ${p.n.toLocaleString("en-GB")} charity-years in the main test. Small differences between bands or factors are not meaningful.`);
+  if (bt.config_version !== m.config_version)
+    $("bt-auc").append(el("div", { class: "notice notice-warn" }, `These figures are for scoring ${bt.config_version}, not the live ${m.config_version}.`));
+}

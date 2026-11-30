@@ -2,7 +2,7 @@
 # Curves are lists of [x, score] points, linearly interpolated and clamped at the ends.
 # Record every change, with its evidence, in docs/config_changelog.md.
 
-version = "2026.11-s3"
+version = "2026.11-s4"
 
 [scope]
 min_latest_income = 500000          # GBP, strictly greater than
@@ -70,7 +70,8 @@ thin_floor_band = "High"
 status_score = { "Submission Double Default" = 100, "Submission Overdue" = 75, "Submission Received Late" = 35 }
 history_cycles = 5
 late_count_score = { 1 = 15, 2 = 40, 3 = 60 }    # late/missing returns in last 5 due cycles (3 = 3+)
-double_default_floor = "High"
+# Band rules from reporting status (stage 4 audit; back-test: overdue 7.5x, double default 26x base failure rate)
+status_floor = { "Submission Overdue" = "High", "Submission Double Default" = "Severe" }
 
 # ------------------------------------------------------------------ 4. Regulatory
 [regulatory]

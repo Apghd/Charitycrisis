@@ -102,6 +102,7 @@ def build_features(con, as_of: dt.date, point_in_time: bool, cfg) -> pd.DataFram
            c.charity_insolvent AS insolvent, c.charity_in_administration AS in_administration, c.cio_is_dissolved,
            fin.years, filing.late_count, filing.cycles_seen, filing.pit_overdue, filing.pit_double_default, filing.pit_latest_late,
            pb.fin_period_end_date::DATE AS pb_end, pb.reserves, pb.funds_unrestricted, pb.funds_total,
+           pb.funds_restricted, pb.funds_endowment,
            pb.expenditure_total AS pb_expenditure, pb.income_total_income_and_endowments AS pb_income,
            pb.assets_cash, pb.creditors_one_year_total_current AS creditors_1yr, pb.defined_benefit_pension_scheme AS db_pension,
            pb.consolidated_accounts, pb.count_employees,

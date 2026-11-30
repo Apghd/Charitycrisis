@@ -13,7 +13,7 @@ def score_frame(feat: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         ys = years(f)
         income = ys[0]["income"] if ys else None
         s.update(organisation_number=f["organisation_number"], registered_charity_number=f["registered_charity_number"],
-                 charity_name=f["charity_name"], latest_income=income, size_band=size_band(income, cfg),
+                 charity_name=f["charity_name"], latest_income=income, size_band=size_band(income, cfg) or "Not known",
                  latest_fy_end=ys[0]["end_date"] if ys else None)
         rows.append(s)
     out = pd.DataFrame(rows)

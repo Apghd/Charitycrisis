@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Risk Methodology</title>
+<title>Methodology · Charity Risk Dashboard</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
+<noscript><div class="wrap"><p class="notice">This dashboard needs JavaScript to load its data. Please enable JavaScript, or use the data files in the project repository.</p></div></noscript>
 <main class="wrap prose">
   <h1>Methodology &amp; limitations</h1>
   <p class="lede">How the scores are built, how well they have predicted outcomes, and what they cannot tell you. Live weights and thresholds on this page are read from the configuration currently in use (<span id="ver"></span>).</p>
@@ -15,13 +17,13 @@
   <h2>What this is, and is not</h2>
   <ul>
     <li>An automated screen of <strong>published</strong> Charity Commission register data, for professional triage: which charities' filed figures look most like those of charities that later closed.</li>
-    <li><strong>Not</strong> a finding about any charity's solvency, governance or conduct, and not a prediction. Even in the Severe band, about 98% of charities were <em>not</em> removed from the register within two years in back-testing.</li>
+    <li><strong>Not</strong> a finding about any charity's solvency, governance or conduct, and not a prediction. In back-testing, even in the Severe band <span id="sev-not-removed">most</span> of charities were <em>not</em> removed from the register at all within two years, and <span id="sev-not-failed">most</span> were not removed as failures.</li>
     <li>Always check the charity's filed accounts (linked from each charity page) before relying on a figure.</li>
   </ul>
 
   <h2>Scope and data</h2>
   <ul>
-    <li><strong>Source:</strong> the Commission's full register extract, published daily (Open Government Licence v3.0). The site rebuilds itself every day from the latest extract.</li>
+    <li><strong>Source:</strong> the Commission's full register extract, published daily (Open Government Licence v3.0). The site is scheduled to rebuild every morning from the latest extract; the date in the header shows which extract is in use, and a warning appears if it is more than 36 hours old.</li>
     <li><strong>Scope:</strong> registered main charities (not linked subsidiary charities) whose latest reported gross income is over £500,000. Above that level charities must file Part B of the annual return, which gives the balance-sheet detail used here.</li>
     <li><strong>Five-year income and expenditure</strong> come from the annual return history (Part A gross figures, which exclude investment gains). <strong>Reserves, cash, creditors and pension</strong> come from the latest Part B.</li>
     <li><strong>Region</strong> is the region of the charity's registered contact postcode (ONS data via postcodes.io). That is usually its head office, not where it works. About 4.5% have no usable postcode and show as "Unknown".</li>
@@ -47,17 +49,14 @@
   <p>For 10 charities sampled across all four bands, every figure shown on their public register pages (five years of income and spending, income and spending breakdowns, balance sheet, employees, trustees, reporting status: 523 figures) matched the data used here. The one input that cannot be checked this way is the declared free-reserves figure, which the register pages do not show.</p>
   <h3>Back-test against later closures</h3>
   <p>Charities were scored as they looked on 29 November 2023 and 2024, using only accounts filed by then, and followed for 24 months. "Failure" means removal from the register as not operating, ceased to exist, funds spent, or administrative dissolution. Mergers and transfers of funds were counted separately.</p>
-  <div class="table-scroll"><table class="data">
-    <thead><tr><th scope="col">Band</th><th class="num" scope="col">Removed as failed within 2 years</th><th class="num" scope="col">vs average (0.49%)</th></tr></thead>
-    <tbody><tr><td>Low</td><td class="num">0.29%</td><td class="num">0.6×</td></tr>
-      <tr><td>Moderate</td><td class="num">0.64%</td><td class="num">1.3×</td></tr>
-      <tr><td>High</td><td class="num">0.99%</td><td class="num">2.0×</td></tr>
-      <tr><td>Severe</td><td class="num">1.79%</td><td class="num">3.6×</td></tr></tbody></table></div>
+  <div class="table-scroll"><table class="data" id="bt-table">
+    <thead><tr><th scope="col">Band</th><th class="num" scope="col">Charities</th><th class="num" scope="col">Removed as failed within 2 years</th>
+      <th class="num" scope="col">vs average</th><th class="num" scope="col">Not removed at all</th></tr></thead><tbody></tbody></table></div>
   <ul>
-    <li><strong>Ranking power:</strong> AUC 0.69 on 2023–24 and 0.74 on an independent 2025 cohort (0.5 = chance, 1.0 = perfect). That is useful for prioritising, but far from certain.</li>
-    <li><strong>Coverage:</strong> High plus Severe covers about 16% of charities and contained about 38% of later failures.</li>
+    <li id="bt-auc"><strong>Ranking power:</strong> loading…</li>
+    <li id="bt-cover"><strong>Coverage:</strong> loading…</li>
     <li><strong>Strongest single signal:</strong> thin or negative free reserves. Repeated deficits on their own did <em>not</em> predict closure when the charity still had reserves, so they don't raise the band. Repeated deficits combined with under one month of reserves preceded mergers and transfers at about four times the normal rate, so that combination is Severe.</li>
-    <li><strong>Small samples:</strong> 133 failures in the main test. Small differences between bands or factors are not meaningful.</li>
+    <li id="bt-sample"><strong>Small samples:</strong> small differences between bands or factors are not meaningful.</li>
     <li>The weights were set by judgement and then adjusted once in light of the back-test. Every change is logged in the <a href="https://github.com/Apghd/Charitycrisis/blob/main/docs/config_changelog.md">configuration changelog</a>, and the full report is in <a href="https://github.com/Apghd/Charitycrisis/blob/main/docs/stage3_validation.md">the validation write-up</a>.</li>
   </ul>
 
@@ -72,7 +71,7 @@
   </ul>
 
   <h2>Updates and reproducibility</h2>
-  <p>A scheduled job downloads the extract every morning, re-scores every charity, saves dated snapshots (never overwriting earlier ones), and rebuilds this site. If the extract looks incomplete (more than a 10% drop in charities in scope), the run stops and the previous version stays up. All code, configuration, snapshots and validation reports are in the <a href="https://github.com/Apghd/Charitycrisis">project repository</a>.</p>
+  <p>A scheduled job is set to download the extract every morning, re-scores every charity, saves dated snapshots (never overwriting earlier ones), and rebuilds this site. If the extract looks incomplete (more than a 10% drop in charities in scope), the run stops and the previous version stays up. All code, configuration, snapshots and validation reports are in the <a href="https://github.com/Apghd/Charitycrisis">project repository</a>.</p>
 </main>
 <script type="module" src="assets/methodology.js"></script>
 </body>

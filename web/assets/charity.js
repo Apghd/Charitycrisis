@@ -1,4 +1,4 @@
-import { badge, el, failNotice, fmtDate, getJSON, header, lagNotice, money, num, tableView } from "./common.js";
+import { badge, el, failNotice, fmtDate, getJSON, header, lagNotice, money, num, setTitle, tableView } from "./common.js";
 import { lineChart } from "./charts.js";
 import { keyFigures, scoreBuildUp } from "./breakdown.js";
 
@@ -13,7 +13,7 @@ const main = document.getElementById("main");
   try { c = (await getJSON(`data/detail/${org % meta.n_shards}.json`))[String(org)]; } catch (e) { failNotice(main, e); return; }
   if (!c) { main.replaceChildren(el("p", { class: "notice" }, "This charity is not in the current scope (registered, latest income over £500k)."),
                                  el("a", { href: "index.html" }, "Back to the ranked list")); return; }
-  document.title = `${c.name} – Charity Risk Detail`;
+  setTitle(c.name);
 
   const pb = c.partb || {};
   const kv = (pairs) => el("dl", { class: "kv" }, pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
@@ -30,6 +30,12 @@ const main = document.getElementById("main");
   const notes = [];
   if (c.floor) notes.push(el("li", {}, `${c.floor}. The weighted average alone is ${c.weighted_score.toFixed(1)}; band rules can raise, never lower, the band.`));
   if (c.missing.length) notes.push(el("li", {}, `No data for: ${c.missing.map(k => (c.factors.find(f => f.key === k) || {}).label || k).join(", ")}. Those factors are left out and the other weights re-scaled.`));
+  const fyEnd = c.metrics?.fy_end;
+  if (!fyEnd) notes.push(el("li", { class: "stale-note" }, "No accounts for this charity remain in the register extract (its latest filing is too old to be included, or its finances are suppressed). Financial factors could not be scored; the band rests on the remaining evidence."));
+  else {
+    const months = (Date.parse(meta.extract_date) - Date.parse(fyEnd)) / (30.44 * 864e5);
+    if (months > 18) notes.push(el("li", { class: "stale-note" }, `Stale accounts: the latest accounts on file are for the year to ${fmtDate(fyEnd)}, ${Math.floor(months)} months before this extract.`));
+  }
   if (c.region_source === "area") notes.push(el("li", {}, "Region is approximate (from the postcode area; the exact postcode could not be looked up)."));
 
   const facts = el("div", { class: "card" }, el("h2", { style: "margin-top:0" }, "Profile"), kv([

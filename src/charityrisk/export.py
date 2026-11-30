@@ -71,6 +71,9 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
         dump(v, out / "detail" / f"{k}.json")
     dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records")}, out / "trends.json")
     dump(risers, out / "risers.json")
+    bt_path = Path(__file__).resolve().parents[2] / "docs" / "validation" / "live_backtest.json"
+    if bt_path.exists():
+        (out / "backtest.json").write_text(bt_path.read_text())
     fy = pd.to_datetime(df.latest_fy_end)
     dump({"extract_date": as_of, "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
           "config_version": cfg["version"], "weights": cfg["weights"], "bands": cfg["bands"], "size_bands": cfg["size_bands"],

@@ -45,7 +45,12 @@ def test_step():
 
 
 def test_money():
-    assert S.money(1_234_567) == "£1.2m" and S.money(-45_000) == "-£45k" and S.money(None) == "n/a"
+    assert S.money(1_234_567) == "£1.2m" and S.money(-45_000) == "(£45k)" and S.money(None) == "n/a"
+
+
+def test_money_units_chosen_after_rounding():
+    assert S.money(999_600) == "£1.0m" and S.money(999_499) == "£999k"
+    assert S.money(999.6) == "£1k" and S.money(1_480_000_000) == "£1.48bn" and S.money(-0.4) == "£0"
 
 
 def test_weights_sum_to_one_and_bands_ordered():
@@ -111,7 +116,7 @@ def test_streak_high_floors_can_be_switched_off():
 
 def test_summary_does_not_repeat_floor_reason():
     out = S.score_charity(base(funds_unrestricted=-20_000), CFG)
-    assert out["summary"].count("Negative unrestricted funds") == 1
+    assert out["summary"].count("Unrestricted funds are negative") == 1 and "(£20k)" in out["summary"]
 
 
 def test_nil_reserves_with_unrestricted_funds_not_severe():
@@ -169,7 +174,7 @@ def test_reserves_missing():
 
 
 # ------------------------------------------------------------------ 3. filings
-@pytest.mark.parametrize("status,score,floor", [("Submission Double Default", 100, True), ("Submission Overdue", 75, False),
+@pytest.mark.parametrize("status,score,floor", [("Submission Double Default", 100, True), ("Submission Overdue", 75, True),
                                                  ("Submission Received Late", 35, False), ("Submission Received", 0, False),
                                                  ("Suppressed", 0, False)])
 def test_filing_status(status, score, floor):
@@ -334,3 +339,37 @@ def test_contributions_treat_nan_as_missing():
     row = {**out, "score_cost_growth": float("nan")}
     c = S.contributions(row, CFG)
     assert "cost_growth" not in c and sum(c.values()) == pytest.approx(out["weighted_score"], abs=0.1)
+
+
+# ------------------------------------------------------------------ audit fixes (2026.11-s4)
+def test_status_floors():
+    F = CFG["filings"]
+    assert S.score_filings(base(reporting_status="Submission Overdue"), F).floors[0][0] == "High"
+    assert S.score_filings(base(reporting_status="Submission Double Default"), F).floors[0][0] == "Severe"
+    assert S.score_charity(base(reporting_status="Submission Overdue"), CFG)["band"] == "High"
+
+
+def test_band_taken_from_displayed_score():
+    # Whatever the weighted average, the band must agree with the 1-decimal score shown.
+    for k in range(400):
+        f = base(reserves=1000 * k, pb_expenditure=900_000, late_count=k % 4)
+        out = S.score_charity(f, CFG)
+        if out["band_floor_reason"] is None:
+            assert out["band"] == S.band_for(out["overall_score"], CFG)
+
+
+def test_zero_unrestricted_with_missing_fund_split_uses_total_funds():
+    f = base(reserves=600_000, funds_unrestricted=0, funds_total=800_000, funds_restricted=0, funds_endowment=0,
+             pb_expenditure=900_000)
+    assert S.fund_split_missing(f)
+    r, capped = S.free_reserves(f, R)
+    assert r == 600_000 and not capped                   # declared figure kept (below total funds)
+
+
+def test_zero_unrestricted_with_complete_split_is_a_conflict():
+    f = base(reserves=600_000, funds_unrestricted=0, funds_total=800_000, funds_restricted=800_000, funds_endowment=0,
+             pb_expenditure=900_000)
+    assert not S.fund_split_missing(f)
+    r, capped = S.free_reserves(f, R)
+    assert r == 0 and capped
+    assert "conflicts with the balance sheet" in S.score_reserves(f, R).reasons[0]

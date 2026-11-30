@@ -50,7 +50,11 @@ export function lineChart(container, opts) {
   container.append(box);
   const tip = tooltip(box);
   const fmt = opts.yFormat || (v => String(v));
-  const H = opts.height || 240, m = { t: 14, r: 96, b: 28, l: 56 };
+  const H = opts.height || 240, m = { t: 14, r: 24, b: 28, l: 56 };
+  // Right margin sized to the longest direct end-label so it is never clipped (mono ~7.4px/char at 11-12px).
+  const endLabel = s => { const v = [...s.values].reverse().find(x => x != null);
+    return v == null ? "" : (opts.yFormat || String)(v) + (opts.series.length > 1 ? ` ${s.short || s.name}` : ""); };
+  m.r = Math.max(24, Math.ceil(Math.max(...opts.series.map(s => endLabel(s).length)) * 7.4) + 14);
   const all = opts.series.flatMap(s => s.values).filter(v => v != null);
   const sc = niceScale(Math.max(...all, 0)), yMax = sc.max;
   const yMin = Math.min(0, ...all) < 0 ? -Math.ceil(-Math.min(...all) / sc.step) * sc.step : 0;

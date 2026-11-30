@@ -22,12 +22,24 @@ export function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// Accounting style, same rules as the pipeline: negatives in brackets, e.g. (£1.2m); units are
+// chosen after rounding so £999,600 shows as £1.0m (never £1000k).
 export const money = x => {
   if (x == null || isNaN(x)) return "–";
-  const s = x < 0 ? "-" : "", a = Math.abs(x);
-  return a >= 1e9 ? `${s}£${(a / 1e9).toFixed(2)}bn` : a >= 1e6 ? `${s}£${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1)}m`
-       : a >= 1e3 ? `${s}£${Math.round(a / 1e3)}k` : `${s}£${Math.round(a)}`;
+  const a = Math.abs(x);
+  const s = Math.round(a / 1e5) / 10 >= 1000 ? `£${(a / 1e9).toFixed(2)}bn`
+          : Math.round(a / 1e3) >= 1000 ? `£${(a / 1e6).toFixed(1)}m`
+          : Math.round(a) >= 1000 ? `£${Math.round(a / 1e3)}k` : `£${Math.round(a)}`;
+  return x < 0 && Math.round(a) > 0 ? `(${s})` : s;
 };
+
+// Search matching that survives phone keyboards: curly quotes, accents, repeated spaces, case.
+export const normalise = s => String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[\u2018\u2019\u201b\u02bc\u0060\u00b4]/g, "'").replace(/[\u201c\u201d\u201f]/g, '"')
+  .replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+
+export const SITE = "Charity Risk Dashboard";
+export const setTitle = page => { document.title = `${page} · ${SITE}`; };
 export const num = (x, d = 0) => x == null || isNaN(x) ? "–" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d });
 export const pct = (x, d = 1) => x == null || isNaN(x) ? "–" : `${Number(x).toFixed(d)}%`;
 export const fmtDate = s => s ? new Date(s + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–";
@@ -47,7 +59,7 @@ export async function header(active) {
     pages.map(([href, t]) => el("a", { href, "aria-current": href === active ? "page" : null }, t)));
   const stamp = el("span", { class: "stamp" });
   const h = el("header", { class: "site" }, el("div", { class: "wrap" },
-    el("a", { class: "title", href: "index.html" }, "Charity Risk Dashboard"), nav, stamp));
+    el("a", { class: "title", href: "index.html" }, SITE), nav, stamp));
   document.body.prepend(h);
   const foot = el("footer", { class: "site" }, el("div", { class: "wrap" },
     "Source: Charity Commission for England and Wales, register of charities data extract (Open Government Licence v3.0). ",
@@ -57,6 +69,12 @@ export async function header(active) {
   try {
     const m = await getJSON("data/meta.json");
     stamp.textContent = `Register extract ${fmtDate(m.extract_date)} · scoring ${m.config_version}`;
+    const ageH = (Date.now() - Date.parse(m.generated_utc)) / 36e5;
+    if (ageH > 36) {   // the daily update should never be this old: say so rather than look current
+      document.querySelector("main")?.prepend(el("p", { class: "notice notice-warn", role: "alert" },
+        el("strong", {}, "Out of date. "),
+        `This data was last updated ${fmtDate(m.generated_utc.slice(0, 10))}; the daily update has not run since. Figures may have changed on the register.`));
+    }
     return m;
   } catch (e) {
     stamp.textContent = "Data unavailable";

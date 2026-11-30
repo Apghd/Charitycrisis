@@ -19,3 +19,13 @@ Evidence: `docs/stage3_validation.md` (2023+2024 cohorts, 24 months; out-of-samp
 | Thin-reserves floor | none | free reserves under 1 month → at least **High** | 1.65× the base failure rate even with no deficit streak. Negative funds (already Severe): about 4×. |
 | Weights | deficit .20, reserves .20, filings .12, income .12, spending vs income .06 | deficit **.12**, reserves **.25**, filings **.15**, income **.14**, spending vs income **.04** | Factor AUCs: reserves 0.653 (strongest); deficit 0.569 |
 Result: AUC 0.657 → 0.686 on 2023+24, and 0.697 → 0.743 on 2025 (12 months). Failure rate by band now rises: 0.29 / 0.64 / 0.99 / 1.79%.
+
+## 2026.11-s4 (fixes from the site audit, approved by owner: "fix all")
+Evidence: back-test on the 2023 and 2024 cohorts over 24 months, plus 2025 over 12 months (`docs/validation/live_backtest.json`). The previous config, s3, is shown for comparison.
+| Change | Why |
+|---|---|
+| **Overdue return → at least High; double default → Severe** (`filings.status_floor`) | Overdue charities failed at 3.70%, 7.5× the base rate. 47 of 193 overdue charities were rated Low. Double default: 13% (26×, n=23). Partly mechanical: non-filers get removed as "does not operate". |
+| **Band taken from the displayed, 1-decimal score** | 15 charities showed e.g. "Low · 20.0", because the band used the unrounded 19.96. |
+| **Zero unrestricted funds with a missing fund split → cap declared reserves at total funds, not at 0** | 96 charities with declared reserves were scored as having none. Where restricted plus endowment funds don't account for total funds, the £0 is an unfilled field (33 charities). Where the split is complete, the declared figure contradicts the balance sheet: the cap stays and the reason now says so. |
+| Money in reasons uses accounting brackets, units chosen after rounding | Fixes "(-£10.9m)" mixed notation and "£1000k" |
+Result: AUC 0.686 → **0.696** (2025: 0.743 → 0.746). High-or-Severe catches 38.3% → **43.6%** of failures, flagging 15.7% → 16.8% of charities. Failure rate by band 0.27 / 0.59 / 1.06 / 1.94%.

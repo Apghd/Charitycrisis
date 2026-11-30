@@ -1,4 +1,4 @@
-import { BANDS, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money } from "./common.js";
+import { BANDS, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money, normalise } from "./common.js";
 import { detailPanel } from "./breakdown.js";
 
 const PER_PAGE = 50;
@@ -13,16 +13,24 @@ function fill(select, values, current) {
 }
 
 function apply() {
-  const q = $("q").value.trim().toLowerCase(), band = $("band").value, size = $("size").value,
+  const q = normalise($("q").value), qDigits = q.replace(/\D/g, ""), band = $("band").value, size = $("size").value,
         cause = $("cause").value, region = $("region").value, ci = causes.indexOf(cause);
   view = rows.filter(r =>
-    (!q || r.name.toLowerCase().includes(q) || String(r.regno) === q) &&
+    (!q || r.key.includes(q) || (qDigits.length >= 4 && qDigits === q.replace(/\s/g, "") && String(r.regno) === qDigits)) &&
     (!band || r.band === band) && (!size || r.size === size) && (!region || r.region === region) &&
     (!cause || r.causes.includes(ci)));
   const p = new URLSearchParams();
   for (const k of ["q", "band", "size", "cause", "region"]) if ($(k).value) p.set(k, $(k).value);
   history.replaceState(null, "", p.toString() ? `?${p}` : location.pathname);
   page = 0; render();
+}
+
+// Accounts more than 18 months older than the extract are flagged as stale; none on file is said plainly.
+function accountsCell(r) {
+  if (!r.fy_end) return el("td", { class: "small acct-none" }, "No accounts in extract");
+  const months = (Date.parse(meta.extract_date) - Date.parse(r.fy_end)) / (30.44 * 864e5);
+  return el("td", { class: "small" }, fmtDate(r.fy_end),
+    months > 18 ? el("span", { class: "stale", title: `Latest accounts are ${Math.floor(months)} months old` }, " stale") : null);
 }
 
 function render() {
@@ -35,7 +43,8 @@ function render() {
   const trs = [];
   for (const r of view.slice(page * PER_PAGE, (page + 1) * PER_PAGE)) {
     const btn = el("button", { type: "button", class: "toggle", "aria-expanded": String(open.has(r.org)),
-      "aria-controls": `d-${r.org}`, "aria-label": `Show key figures for ${r.name}`, title: "Key figures and score breakdown" },
+      "aria-controls": open.has(r.org) ? `d-${r.org}` : null, "aria-label": `${open.has(r.org) ? "Hide" : "Show"} key figures for ${r.name}`,
+      title: "Key figures and score breakdown" },
       open.has(r.org) ? "−" : "+");
     const tr = el("tr", {},
       el("td", {}, btn),
@@ -45,11 +54,17 @@ function render() {
       el("td", { class: "num" }, r.score.toFixed(1)),
       el("td", { class: "num" }, money(r.income)),
       el("td", {}, r.region),
-      el("td", { class: "small" }, fmtDate(r.fy_end)),
+      accountsCell(r),
       el("td", { class: "reasons small" }, r.summary));
     btn.addEventListener("click", () => toggle(r, tr, btn));
     trs.push(tr);
     if (open.has(r.org)) trs.push(detailRow(r));
+  }
+  if (!view.length) {
+    const reset = el("button", { type: "button" }, "Clear search and filters");
+    reset.addEventListener("click", () => $("reset").click());
+    trs.push(el("tr", { class: "empty-row" }, el("td", { colspan: "9" },
+      el("p", {}, "No charities match. Check the spelling, or search by charity number."), reset)));
   }
   $("list").tBodies[0].replaceChildren(...trs);
 }
@@ -73,6 +88,7 @@ function toggle(r, tr, btn) {
   }
   const on = open.has(r.org);
   btn.setAttribute("aria-expanded", String(on));
+  if (on) btn.setAttribute("aria-controls", `d-${r.org}`); else btn.removeAttribute("aria-controls");
   btn.setAttribute("aria-label", `${on ? "Hide" : "Show"} key figures for ${r.name}`);
   btn.textContent = on ? "−" : "+";
 }
@@ -84,13 +100,14 @@ function toggle(r, tr, btn) {
     const d = await getJSON("data/charities.json");
     const ix = Object.fromEntries(d.columns.map((c, i) => [c, i]));
     causes = d.causes;
-    rows = d.rows.map((r, i) => ({ rank: i + 1, org: r[ix.org], regno: r[ix.regno], name: r[ix.name], band: r[ix.band],
+    rows = d.rows.map((r, i) => ({ rank: i + 1, org: r[ix.org], regno: r[ix.regno], name: r[ix.name], key: normalise(r[ix.name]), band: r[ix.band],
       score: r[ix.score], size: r[ix.size], region: r[ix.region], causes: r[ix.causes], fy_end: r[ix.fy_end],
       income: r[ix.income], summary: r[ix.summary] }));
   } catch (e) { failNotice(document.querySelector("main"), e); return; }
   fill($("band"), BANDS, params.get("band"));
-  fill($("size"), Object.keys(meta.size_bands || {}).length ? Object.keys(meta.size_bands) :
-       [...new Set(rows.map(r => r.size))].filter(Boolean), params.get("size"));
+  const sizes = Object.keys(meta.size_bands || {});
+  if (rows.some(r => r.size === "Not known")) sizes.push("Not known");
+  fill($("size"), sizes, params.get("size"));
   fill($("cause"), causes, params.get("cause"));
   fill($("region"), [...new Set(rows.map(r => r.region))].sort(), params.get("region"));
   $("q").value = params.get("q") || "";

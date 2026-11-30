@@ -2,7 +2,7 @@
 
 A daily, auto-updating risk dashboard for registered charities with latest income over £500k, built from the Charity Commission's register extract (Open Government Licence v3). It is a static site on GitHub Pages and is not indexed by search engines.
 
-**Method first.** Every score shows its reasons, all thresholds live in one config file, and the method is back-tested against later removals from the register (`docs/stage3_validation.md`). The score **ranks** risk better than chance (AUC ≈ 0.69). It is **not** a prediction: even in Severe, about 98% of charities were not removed within two years.
+**Method first.** Every score shows its reasons, all thresholds live in one config file, and the method is back-tested against later removals from the register (`docs/stage3_validation.md`). The score **ranks** risk better than chance (AUC ≈ 0.70). It is **not** a prediction: even in Severe, about 96% of charities were not removed from the register at all within two years, and 98% were not removed as failures. The methodology page reads these figures from `docs/validation/live_backtest.json`; regenerate that file with `python scripts/validation/update_live_backtest.py work/parquet` after any config change (a test fails if it is stale).
 
 ## Layout
 | Path | What |
@@ -25,7 +25,7 @@ The raw extract is never committed. It goes into `work/`, which is git-ignored, 
 ## Run locally
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                        # 60 tests: scoring rules, snapshots, risers, postcodes
+python -m pytest -q                        # scoring rules, snapshots, risers, postcodes, back-test freshness
 python scripts/pipeline.py                 # downloads 8 tables (~230 MB zipped), scores, snapshots, writes site/data
 python scripts/build_site.py               # assembles site/
 python -m http.server -d site 8000         # http://localhost:8000
@@ -49,7 +49,7 @@ python scripts/validation/sample_check.py work/parquet out/scores.parquet out/sa
 | `risers.html` | Biggest score rises over the last 30 days and by calendar month, from the committed snapshots, with the factors that drove each rise |
 | `methodology.html` | Method, live weights and thresholds (read from the deployed config), validation results, limitations |
 
-Every page carries `<meta name="robots" content="noindex, nofollow">`. `robots.txt` disallows all crawling, and `build_site.py` refuses to build if any page lacks the tag. Charts follow a validated palette: income and spending use colourblind-safe series colours, and bands use a single-hue ramp that runs light to dark in order of severity. Every chart has a table view, and every band is labelled in text, not by colour alone. Pages work at phone width and in dark mode.
+Every page carries `<meta name="robots" content="noindex, nofollow">`, and `build_site.py` refuses to build if any page lacks the tag. **This tag is what keeps the site out of search results.** A `robots.txt` is also published, but crawlers only read `robots.txt` at the root of a domain (`apghd.github.io/robots.txt`), and a project site at `/Charitycrisis/` cannot place a file there. To make it effective, either create a repository named `apghd.github.io` containing a `robots.txt` with `User-agent: *` / `Disallow: /Charitycrisis/`, or serve the site from a custom domain. Charts follow a validated palette: income and spending use colourblind-safe series colours, and bands use a single-hue ramp that runs light to dark in order of severity. Every chart has a table view, and every band is labelled in text, not by colour alone. Pages work at phone width and in dark mode.
 
 ## Daily automation
 `.github/workflows/daily.yml` runs at 05:23 UTC every day, and can also be started manually from the Actions tab. Each run:

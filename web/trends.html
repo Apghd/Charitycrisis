@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Charity Sector Trends</title>
+<title>Sector trends · Charity Risk Dashboard</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
+<noscript><div class="wrap"><p class="notice">This dashboard needs JavaScript to load its data. Please enable JavaScript, or use the data files in the project repository.</p></div></noscript>
 <main class="wrap">
   <h1>Sector trends</h1>
   <p class="lede">How the financial health of larger charities (income over £500k in the year) has changed, by accounts year, size, cause and region.</p>
@@ -18,10 +20,10 @@
   </form>
   <div class="grid2">
     <section class="card"><h2 style="margin-top:0">Charities running a deficit</h2>
-      <p class="muted small">Share whose gross expenditure exceeded gross income, by the year their financial year ended.</p>
+      <p class="muted small">Share whose gross expenditure exceeded gross income, by the year their financial year ended. Each year counts the charities with income over £500k in that year, so the group changes as charities grow past or fall below £500k. Following one fixed group of charities instead shows a steeper rise (26% to 46% from FY2021 to FY2025, as measured on the November 2026 extract).</p>
       <div id="c-deficit"></div></section>
     <section class="card"><h2 style="margin-top:0">Median free reserves</h2>
-      <p class="muted small">Months of expenditure covered by declared free reserves (capped at unrestricted funds), Part B filers.</p>
+      <p class="muted small">Months of expenditure covered by declared free reserves, using the same rules as the scores (capped at unrestricted funds, or at total funds where the fund split was left blank). Charities declaring nil reserves while holding unrestricted funds are left out as probably blank.</p>
       <div id="c-reserves"></div></section>
   </div>
   <section class="card"><h2 style="margin-top:0">Risk bands over time</h2>
