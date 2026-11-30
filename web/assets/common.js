@@ -1,5 +1,5 @@
 // Shared helpers. All data-derived text is inserted with textContent (charity names are untrusted).
-export const BANDS = ["Low", "Moderate", "High", "Severe"];
+export const BANDS = ["Low", "Moderate", "High", "Severe", "Insolvent"];
 const cache = {};
 
 export async function getJSON(path) {
@@ -39,6 +39,15 @@ export const normalise = s => String(s ?? "").normalize("NFKD").replace(/[\u0300
   .replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
 
 export const SITE = "Charity Risk Dashboard";
+export const PARTNER = { name: "Eastside People", url: "https://eastsidepeople.org" };
+
+// Overdue accounts: charities must file within 10 months of year end, so the NEXT accounts fall due
+// 22 months after the year end of the latest set. Older than that means newer accounts are overdue.
+// One constant, used by the ranked list and the charity page, so they cannot disagree.
+export const OVERDUE_ACCOUNTS_MONTHS = 22;
+export const accountsAgeMonths = (fyEnd, extractDate) => (Date.parse(extractDate) - Date.parse(fyEnd)) / (30.44 * 864e5);
+export const overdueAccountsText = months =>
+  `Latest accounts are ${Math.floor(months)} months old. Charities must file within 10 months of year end, so newer accounts should already have been filed.`;
 export const setTitle = page => { document.title = `${page} · ${SITE}`; };
 export const num = (x, d = 0) => x == null || isNaN(x) ? "–" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d });
 export const pct = (x, d = 1) => x == null || isNaN(x) ? "–" : `${Number(x).toFixed(d)}%`;
@@ -53,27 +62,31 @@ export function registerUrl(org) {
 }
 
 export async function header(active) {
-  const pages = [["index.html", "Ranked list"], ["trends.html", "Sector trends"], ["risers.html", "Monthly risers"],
+  const pages = [["index.html", "Ranked list"], ["trends.html", "Sector trends"], ["risers.html", "Monthly risers"], ["archives.html", "Archives"],
                  ["methodology.html", "Methodology & limitations"]];
   const nav = el("nav", { class: "main", "aria-label": "Main" },
     pages.map(([href, t]) => el("a", { href, "aria-current": href === active ? "page" : null }, t)));
   const stamp = el("span", { class: "stamp" });
+  const brand = el("a", { class: "brand", href: PARTNER.url, rel: "noopener", title: `${PARTNER.name}: ${PARTNER.url}` },
+    el("img", { src: "assets/eastside-people-logo.png", alt: `${PARTNER.name} logo`, width: "160", height: "39" }));
   const h = el("header", { class: "site" }, el("div", { class: "wrap" },
-    el("a", { class: "title", href: "index.html" }, SITE), nav, stamp));
+    el("a", { class: "title", href: "index.html" }, SITE), nav, stamp, brand));
   document.body.prepend(h);
   const foot = el("footer", { class: "site" }, el("div", { class: "wrap" },
     "Source: Charity Commission for England and Wales, register of charities data extract (Open Government Licence v3.0). ",
     "Scores are an analytical aid, not a finding about any charity. ",
-    el("a", { href: "methodology.html" }, "Method and limitations"), "."));
+    el("a", { href: "methodology.html" }, "Method and limitations"), ".",
+    el("br", {}), `A project of ${PARTNER.name}, experts in charity change and transformation: `,
+    el("a", { href: PARTNER.url, rel: "noopener" }, PARTNER.url.replace("https://", "")), "."));
   document.body.append(foot);
   try {
     const m = await getJSON("data/meta.json");
     stamp.textContent = `Register extract ${fmtDate(m.extract_date)} · scoring ${m.config_version}`;
-    const ageH = (Date.now() - Date.parse(m.generated_utc)) / 36e5;
-    if (ageH > 36) {   // the daily update should never be this old: say so rather than look current
+    const ageDays = (Date.now() - Date.parse(m.generated_utc)) / 864e5;
+    if (ageDays > 35) {   // monthly update (1st, retried 2nd-3rd): older than this means it has not run
       document.querySelector("main")?.prepend(el("p", { class: "notice notice-warn", role: "alert" },
         el("strong", {}, "Out of date. "),
-        `This data was last updated ${fmtDate(m.generated_utc.slice(0, 10))}; the daily update has not run since. Figures may have changed on the register.`));
+        `This data was last updated ${fmtDate(m.generated_utc.slice(0, 10))}; the monthly update (due on the 1st) has not run since. Figures may have changed on the register.`));
     }
     return m;
   } catch (e) {
@@ -107,4 +120,17 @@ export function csvDownload(filename, headers, rows) {
 
 export function failNotice(container, err) {
   container.replaceChildren(el("p", { class: "notice" }, `Could not load data (${err.message}).`));
+}
+
+// Score scale shown at the top of the dashboard; ranges come from the live config (meta.bands).
+export function scoreScale(meta) {
+  const b = meta.bands, ins = (meta.thresholds || {}).insolvent || {};
+  const top = ins.other_max_score ?? 99.9;
+  const rows = [["Low", `0–${(b.moderate - 0.1).toFixed(1)}`], ["Moderate", `${b.moderate}–${(b.high - 0.1).toFixed(1)}`],
+                ["High", `${b.high}–${(b.severe - 0.1).toFixed(1)}`], ["Severe", `${b.severe}–${top}`]];
+  if (ins.enabled) rows.push(["Insolvent", String(ins.score)]);
+  return el("section", { class: "scale", "aria-label": "How to read the risk score" },
+    el("p", { class: "scale-head" }, el("strong", {}, "Risk score: "), "0 is very low risk; 100 is insolvent",
+      ins.enabled ? " (the Charity Commission register shows the charity as insolvent or in administration)." : "."),
+    el("ol", { class: "scale-bands" }, rows.map(([band, range]) => el("li", {}, badge(band), el("span", { class: "scale-range" }, range)))));
 }

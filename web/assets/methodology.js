@@ -8,7 +8,7 @@ const DESC = {
   deficit: t => `Latest-year deficit as a share of income; repeated deficits set a minimum score. Reduced when free reserves cover ${t.deficit.mitigation_cover_years}+ years of the deficit.`,
   regulatory: t => `Insolvent or in administration, CIO dissolution, reporting suppressed, qualified accounts, and currently active published reports (interim manager, statutory inquiry, official warning); reports older than ${t.regulatory.report_lookback_years} years count half.`,
   liquidity: t => `Cash divided by creditors due within one year.`,
-  trustees: t => `Fewer than ${t.trustees.min_trustees} trustees (softened if one is a corporate trustee), or over a third of a board of ${t.trustees.turnover_min_board}+ appointed in the last ${t.trustees.turnover_window_months} months.`,
+  trustees: t => `${t.trustees.min_resignations} or more trustees resigning in the last ${t.trustees.window_months} months, and/or a board of ${t.trustees.max_board} or fewer trustees. Resignations are measured from this site's own monthly trustee snapshots (the register only lists current trustees), which began on 29 Nov 2026, so the 12-month count builds up over the first year.`,
   govt_dependency: t => `Government contracts and grants above 75% of income.`,
   cost_growth: t => `Spending growing faster than income over three years.`,
   pension: t => `Defined-benefit pension deficit relative to total funds. Shown as a flag only: it showed no predictive value.`,
@@ -22,7 +22,9 @@ const LABEL = { deficit: "Deficits", reserves: "Reserves", filings: "Late or mis
   try { m = await header("methodology.html"); } catch (e) { failNotice(document.querySelector("main"), e); return; }
   const t = m.thresholds, b = m.bands;
   $("ver").textContent = `scoring configuration ${m.config_version}`;
-  $("cuts").textContent = `Low below ${b.moderate}; Moderate ${b.moderate}–${b.high}; High ${b.high}–${b.severe}; Severe ${b.severe} and above`;
+  const ins = t.insolvent || {};
+  $("cuts").textContent = `Low below ${b.moderate}; Moderate ${b.moderate}–${b.high}; High ${b.high}–${b.severe}; Severe ${b.severe}–${ins.other_max_score ?? 99.9}` +
+    (ins.enabled ? `; Insolvent = ${ins.score} (a separate category, set by the register's insolvency or administration flag)` : "");
   const order = Object.entries(m.weights).sort((x, y) => y[1] - x[1]);
   $("factors").tBodies[0].replaceChildren(...order.map(([k, w]) => el("tr", {},
     el("th", { scope: "row" }, LABEL[k] || k), el("td", { class: "num" }, w ? `${Math.round(w * 100)}%` : "flag only"),
@@ -30,7 +32,7 @@ const LABEL = { deficit: "Deficits", reserves: "Reserves", filings: "Late or mis
   const fl = [
     ["Severe", "Negative unrestricted funds."],
     ["Severe", `${t.deficit.severe_floor_streak} or more consecutive deficit years with free reserves under ${t.deficit.severe_floor_max_reserve_months} month.`],
-    ["Severe", `Insolvent, in administration, CIO dissolution notice, or interim manager appointed (regulatory score ${t.regulatory.severe_floor_min_score}+).`],
+    ["Severe", `CIO dissolution notice, or interim manager appointed (regulatory score ${t.regulatory.severe_floor_min_score}+). Insolvency and administration have their own Insolvent category, above.`],
     ["High", `Free reserves under ${t.reserves.thin_floor_max_months} month of expenditure.`],
     ["High", `Statutory inquiry or official warning published in the last ${t.regulatory.report_lookback_years} years (regulatory score ${t.regulatory.high_floor_min_score}+).`],
   ];
@@ -38,9 +40,10 @@ const LABEL = { deficit: "Deficits", reserves: "Reserves", filings: "Late or mis
     fl.push([band, status === "Submission Double Default" ? "Double default: annual returns missing for two consecutive years."
                      : status === "Submission Overdue" ? "Annual return currently overdue." : `${status}.`]);
   fl.sort((a, b) => (a[0] === "Severe" ? 0 : 1) - (b[0] === "Severe" ? 0 : 1));
+  if (ins.enabled) fl.unshift([`${ins.band} (score ${ins.score})`, ins.note]);
   if (t.deficit.streak_high_floors) fl.push(["High", "Repeated deficits (see configuration)."]);
   renderBacktest(m);
-  $("floors").replaceChildren(...fl.map(([band, txt]) => el("li", {}, el("strong", {}, `At least ${band}: `), txt)));
+  $("floors").replaceChildren(...fl.map(([band, txt]) => el("li", {}, el("strong", {}, band.startsWith(ins.band || "Insolvent") ? `${band}: ` : `At least ${band}: `), txt)));
 })();
 
 // Back-test figures come from docs/validation/live_backtest.json (copied to data/backtest.json by the

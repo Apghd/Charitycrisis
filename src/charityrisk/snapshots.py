@@ -131,3 +131,29 @@ def write_scores(scores, feat, d, root) -> str:
 
 def write_trustees(trustees, d, root) -> str:
     return write(trustee_table(trustees), d, root, "trustees", TRUSTEE_KEY)
+
+
+def trustee_resignations(root: Path, current: pd.DataFrame, current_scope: set, as_of: dt.date,
+                         window_days: int = 365) -> tuple[dict, dt.date | None]:
+    """Resignations per charity over the last `window_days`, measured from our own trustee
+    snapshots: a trustee id present in one snapshot and gone in the next, while the charity was
+    in scope in both (so a charity leaving scope is not read as its trustees resigning).
+    Returns ({organisation_number: count}, date tracking began) — the date is None when there
+    is no earlier snapshot yet, in which case resignations are unknown, not zero."""
+    start = as_of - dt.timedelta(days=window_days)
+    dates = [d for d in snapshot_dates(root, "trustees") if start <= d < as_of]
+    if not dates:
+        return {}, None
+    boards = []
+    for d in dates:
+        sc = scores_on(root, d)
+        boards.append((d, trustees_on(root, d), set(sc.organisation_number) if sc is not None else set()))
+    boards.append((as_of, trustee_table(current), set(current_scope)))
+    counts: dict = {}
+    for (_, a, sa), (_, b, sb) in zip(boards, boards[1:]):
+        keep = sa & sb
+        m = a[a.organisation_number.isin(keep)].merge(b[TRUSTEE_KEY], on=TRUSTEE_KEY, how="left", indicator=True)
+        for org, n in m[m._merge == "left_only"].groupby("organisation_number").size().items():
+            counts[int(org)] = counts.get(int(org), 0) + int(n)
+    first = min(snapshot_dates(root, "trustees"))
+    return counts, first

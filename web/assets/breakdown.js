@@ -59,7 +59,9 @@ export function scoreBuildUp(c, { allReasons = false } = {}) {
       contrib[f.key].toFixed(1)))));
   const foot = [el("tr", {}, el("th", { scope: "row" }, "Weighted score"), el("td", {}), el("td", {}),
     el("td", { class: "num", style: "font-weight:600" }, total.toFixed(1)))];
-  if (c.floor) foot.push(el("tr", {}, el("td", { colspan: "4", class: "small" },
+  if (c.band === "Insolvent") foot.push(el("tr", {}, el("td", { colspan: "4", class: "small" },
+    el("strong", {}, "Insolvent category: "), `${c.floor} Score set to 100 whatever the factors above; the weighted score alone would be ${c.weighted_score.toFixed(1)}.`)));
+  else if (c.floor) foot.push(el("tr", {}, el("td", { colspan: "4", class: "small" },
     el("strong", {}, c.floor.replace(/^Band raised to (\w+):/, "Band rule → $1:")),
     ` The rule sets the band; within it the charity is placed by its weighted score, giving an overall score of ${c.score.toFixed(1)}.`)));
   else foot.push(el("tr", {}, el("td", { colspan: "4", class: "small muted" }, `No band rule applied: overall score = weighted score = ${c.score.toFixed(1)}.`)));

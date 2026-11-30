@@ -1,0 +1,83 @@
+name: Monthly register update
+
+on:
+  schedule:
+    # 05:23 UTC on the 1st, with the 2nd and 3rd as automatic retries in case GitHub skips or
+    # delays a scheduled run. A retry exits immediately if this month's update already exists.
+    - cron: "23 5 1-3 * *"
+  workflow_dispatch:        # manual run from the Actions tab (always runs, never skipped)
+
+permissions:
+  contents: write   # commit monthly snapshots and archive
+  pages: write      # deploy to GitHub Pages
+  id-token: write
+
+concurrency:
+  group: register-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip if this month's update already exists (scheduled retries only)
+        id: guard
+        run: |
+          m=$(date -u +%Y-%m)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ -f "data/archive/${m}.json.gz" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Update for ${m} already done; nothing to do."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - if: steps.guard.outputs.skip != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Tests
+        if: steps.guard.outputs.skip != 'true'
+        run: python -m pytest -q
+
+      - name: Download extract, score, snapshot, archive, build site data
+        if: steps.guard.outputs.skip != 'true'
+        run: python scripts/pipeline.py
+
+      - name: Assemble site (fails if any page lacks noindex)
+        if: steps.guard.outputs.skip != 'true'
+        run: python scripts/build_site.py
+
+      - name: Commit monthly snapshot and archive (never the raw extract)
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots data/reference data/archive
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit (extract unchanged since last run)."
+          else
+            git commit -m "Data: monthly register snapshot and archive $(date -u +%F)"
+            for i in 1 2 3 4; do git push && break; sleep $((i * 10)); git pull --rebase; done
+          fi
+
+      - uses: actions/configure-pages@v5
+        if: steps.guard.outputs.skip != 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          path: site
+
+      - id: deploy
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/deploy-pages@v4

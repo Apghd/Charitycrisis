@@ -1,4 +1,4 @@
-import { BANDS, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money, normalise } from "./common.js";
+import { BANDS, OVERDUE_ACCOUNTS_MONTHS, accountsAgeMonths, badge, csvDownload, el, failNotice, fmtDate, getJSON, header, lagNotice, money, normalise, overdueAccountsText, scoreScale } from "./common.js";
 import { detailPanel } from "./breakdown.js";
 
 const PER_PAGE = 50;
@@ -25,12 +25,13 @@ function apply() {
   page = 0; render();
 }
 
-// Accounts more than 18 months older than the extract are flagged as stale; none on file is said plainly.
+// Flag only when the NEXT accounts are already overdue (see OVERDUE_ACCOUNTS_MONTHS); none on file is said plainly.
 function accountsCell(r) {
   if (!r.fy_end) return el("td", { class: "small acct-none" }, "No accounts in extract");
-  const months = (Date.parse(meta.extract_date) - Date.parse(r.fy_end)) / (30.44 * 864e5);
+  const months = accountsAgeMonths(r.fy_end, meta.extract_date);
   return el("td", { class: "small" }, fmtDate(r.fy_end),
-    months > 18 ? el("span", { class: "stale", title: `Latest accounts are ${Math.floor(months)} months old` }, " stale") : null);
+    months > OVERDUE_ACCOUNTS_MONTHS ? el("span", { class: "overdue-acct", title: overdueAccountsText(months),
+      "aria-label": `Overdue accounts. ${overdueAccountsText(months)}` }, "Overdue") : null);
 }
 
 function render() {
@@ -95,6 +96,7 @@ function toggle(r, tr, btn) {
 
 (async () => {
   try { meta = await header("index.html"); } catch (e) { failNotice(document.querySelector("main"), e); return; }
+  $("scale").replaceWith(scoreScale(meta));
   $("lag").replaceWith(lagNotice(meta));
   try {
     const d = await getJSON("data/charities.json");

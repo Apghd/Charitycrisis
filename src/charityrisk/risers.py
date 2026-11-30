@@ -36,7 +36,8 @@ def compare(prev: pd.DataFrame, cur: pd.DataFrame, top: int = 100) -> pd.DataFra
                "band_prev", "band", "band_change", "drivers", "config_changed"]]
 
 
-def build_risers(root: Path, window_days: int = 30, top: int = 100) -> dict:
+def build_risers(root: Path, window_days: int = 25, top: int = 100) -> dict:
+    # Snapshots are monthly: compare the latest with the most recent one at least ~a month earlier.
     snaps = list_score_snapshots(root)
     if len(snaps) < 2:
         return {"status": "insufficient_history", "snapshots": [str(d) for d in snaps],

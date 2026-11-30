@@ -97,3 +97,17 @@ def test_postcodes():
     assert normalise(" sw1a1aa ") == "SW1A 1AA" and normalise("nonsense") is None and normalise(None) is None
     assert area_region("CF10 1AA") == "Wales" and area_region("M1 1AE") == "North West"
     assert area_region("EH1 1AA") == "Outside England & Wales" and area_region(None) is None
+
+
+def test_trustee_resignations_counted_only_while_in_scope(tmp_path):
+    run_days(tmp_path)   # 29 Nov .. 31 Dec, see TR / SC above
+    cur = trustees([(1, 13, True, "P", dt.date(2026, 12, 20)), (2, 22, False, "P", dt.date(2026, 11, 1))])
+    counts, since = SN.trustee_resignations(tmp_path, cur, {1, 2, 4}, dt.date(2027, 1, 15))
+    # charity 1: trustee 12 left (29->30 Nov), trustee 11 left (1 Dec -> 31 Dec) = 2
+    # charity 2: trustee 21 left (1 Dec -> 31 Dec) = 1; charity 3 left scope, so its board is not counted
+    assert counts == {1: 2, 2: 1} and since == dt.date(2026, 11, 29)
+
+
+def test_trustee_resignations_unknown_without_history(tmp_path):
+    counts, since = SN.trustee_resignations(tmp_path, trustees([]), set(), dt.date(2026, 12, 1))
+    assert counts == {} and since is None

@@ -3,7 +3,7 @@
 Usage:
   python scripts/pipeline.py                         # full run (downloads the extract to work/)
   python scripts/pipeline.py --parquet-dir work/parquet   # reuse an existing Parquet copy
-Committed outputs:   data/snapshots/, data/reference/postcode_region.parquet
+Committed outputs:   data/snapshots/, data/archive/ (one file per month), data/reference/postcode_region.parquet
 Uncommitted outputs: work/ (extract), site/data/ (deployed to GitHub Pages)
 """
 import argparse
@@ -14,14 +14,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from charityrisk.archive import write_archive  # noqa: E402
 from charityrisk.config import load_config  # noqa: E402
 from charityrisk.download import fetch_all  # noqa: E402
 from charityrisk.export import export_site_data  # noqa: E402
 from charityrisk.features import connect, current_population, extract_date  # noqa: E402
 from charityrisk.regions import assign_regions  # noqa: E402
 from charityrisk.risers import build_risers  # noqa: E402
-from charityrisk.run import score_population  # noqa: E402
-from charityrisk.snapshots import list_score_snapshots, scores_on, write_scores, write_trustees  # noqa: E402
+from charityrisk.features import build_features  # noqa: E402
+from charityrisk.run import score_frame  # noqa: E402
+from charityrisk.snapshots import list_score_snapshots, scores_on, trustee_resignations, write_scores, write_trustees  # noqa: E402
 from charityrisk.trends import band_trends, financial_trends  # noqa: E402
 
 MAX_DROP = 0.10  # abort if the in-scope count falls by more than this vs the last snapshot
@@ -45,16 +47,23 @@ def main():
     con = connect(pq)
     as_of = extract_date(con)
     current_population(con, cfg)
-    feat, scores = score_population(con, cfg, as_of, point_in_time=False)
-    print(f"Extract {as_of}: scored {len(scores):,} charities {scores.band.value_counts().to_dict()}", flush=True)
-
     snaps = a.data_dir / "snapshots"
+    feat = build_features(con, as_of, False, cfg)
+    # Trustee resignations come from our own snapshots (current board vs earlier snapshots).
+    trustees = con.execute("SELECT t.* FROM charity_trustee t JOIN pop USING (organisation_number) WHERE t.linked_charity_number = 0").df()
+    resigned, since = trustee_resignations(snaps, trustees, set(feat.organisation_number), as_of,
+                                           window_days=int(30.44 * cfg["trustees"]["window_months"]))
+    feat["trustees_resigned_12m"] = feat.organisation_number.map(lambda o: resigned.get(int(o), 0)) if since else None
+    feat["trustee_tracking_since"] = since
+    scores = score_frame(feat, cfg)
+    print(f"Extract {as_of}: scored {len(scores):,} charities {scores.band.value_counts().to_dict()}"
+          f" | trustee resignations tracked since {since or 'n/a (first snapshot)'}", flush=True)
+
     prev = [d for d in list_score_snapshots(snaps) if d < as_of]
     if prev:
         n_prev = len(scores_on(snaps, prev[-1]))
         if len(scores) < (1 - MAX_DROP) * n_prev:
             sys.exit(f"ABORT: {len(scores):,} in scope vs {n_prev:,} on {prev[-1]}; the extract may be incomplete. Nothing written.")
-    trustees = con.execute("SELECT t.* FROM charity_trustee t JOIN pop USING (organisation_number) WHERE t.linked_charity_number = 0").df()
     print(f"Score snapshot: {write_scores(scores, feat, as_of, snaps)}", flush=True)
     print(f"Trustee snapshot: {write_trustees(trustees, as_of, snaps)}", flush=True)
 
@@ -68,10 +77,11 @@ def main():
     attrs = attrs.join(assign_regions(attrs.postcode_raw, a.data_dir / "reference" / "postcode_region.parquet", not a.no_api)[["region", "region_source"]])
     print(f"Regions: {attrs.region_source.value_counts().to_dict()}", flush=True)
 
+    print(f"Archive: {write_archive(scores, attrs, cfg, as_of, a.data_dir / 'archive')}", flush=True)
     risers = build_risers(snaps)
     fin = financial_trends(con, attrs, cfg)
     bands = band_trends(con, cfg, attrs, as_of)
-    export_site_data(a.site_data, scores, feat, attrs, fin, bands, risers, cfg, as_of, len(list_score_snapshots(snaps)))
+    export_site_data(a.site_data, scores, feat, attrs, fin, bands, risers, cfg, as_of, len(list_score_snapshots(snaps)), archive_dir=a.data_dir / 'archive')
     print(f"Site data -> {a.site_data} ({time.time() - t0:.0f}s)", flush=True)
 
 

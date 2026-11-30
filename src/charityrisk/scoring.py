@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-BANDS = ["Low", "Moderate", "High", "Severe"]
+BANDS = ["Low", "Moderate", "High", "Severe", "Insolvent"]
 
 
 @dataclass
@@ -259,26 +259,29 @@ def score_regulatory(f: dict, c: dict) -> FactorResult:
 
 # ----------------------------------------------------------------- 5. trustees
 def score_trustees(f: dict, c: dict) -> FactorResult:
+    """2+ resignations in the last 12 months and/or a board of 5 or fewer (owner's rule)."""
     if val(f.get("point_in_time")):
         return FactorResult(None, ["Past trustee boards are not published"])
     n = val(f.get("n_trustees"))
     if not n:
         return FactorResult(float(c["none_listed_score"]), ["No trustees listed on the register"])
-    n, recent = int(n), int(val(f.get("n_recent")) or 0)
-    parts = []
-    if n < c["min_trustees"]:
-        if val(f.get("has_corporate_trustee")):
-            parts.append((c["under_min_with_corporate_score"], f"Only {n} trustee(s), including a corporate trustee"))
-        else:
-            parts.append((c["under_min_score"], f"Only {n} trustee(s) (fewer than {c['min_trustees']})"))
-    if n >= c["turnover_min_board"] and recent:
-        share = recent / n
-        parts.append((interp(c["turnover_curve"], share),
-                      f"{recent} of {n} trustees ({share:.0%}) appointed in the last {c['turnover_window_months']} months"))
-    if not parts or max(p[0] for p in parts) == 0:
-        return FactorResult(0.0, [f"{n} trustees; {recent} appointed in the last {c['turnover_window_months']} months"])
-    parts.sort(key=lambda p: -p[0])
-    return FactorResult(float(parts[0][0]), [p[1] for p in parts])
+    n = int(n)
+    resigned, since = val(f.get("trustees_resigned_12m")), val(f.get("trustee_tracking_since"))
+    small = n <= c["max_board"]
+    many_left = resigned is not None and resigned >= c["min_resignations"]
+    period = (f"since tracking began on {since.day} {since:%b %Y}" if since and (val(f.get("as_of")) is None or
+              (val(f.get("as_of")) - since).days < 365) else f"in the last {c['window_months']} months")
+    reasons = []
+    if many_left:
+        reasons.append(f"{int(resigned)} trustees resigned {period}")
+    if small:
+        reasons.append(f"Board of {n} trustees ({c['max_board']} or fewer)")
+    score = c["both_score"] if (small and many_left) else c["resignations_score"] if many_left else c["small_board_score"] if small else 0.0
+    if not reasons:
+        reasons.append(f"{n} trustees" + (f"; {int(resigned)} resigned {period}" if resigned is not None else ""))
+    if resigned is None:
+        reasons.append("Resignations not yet measurable: trustee tracking needs two snapshots")
+    return FactorResult(float(score), reasons)
 
 
 # ----------------------------------------------------------------- 6. income decline
@@ -393,8 +396,17 @@ def score_charity(f: dict, cfg: dict) -> dict:
     ranked = sorted(used.items(), key=lambda kv: -w[kv[0]] * kv[1].score)
     bits = ([floor_reason] if floor_reason else []) + \
         [r.reasons[0] for _, r in ranked if r.score >= 40 and not (floor_reason and r.reasons[0] in floor_reason)][:3]
+    summary = "; ".join(bits) or "No factor scored above moderate"
+    ins = cfg.get("insolvent", {})
+    if ins.get("enabled") and (val(f.get("insolvent")) or val(f.get("in_administration"))):
+        # Insolvent category: fixed score, own band; the note leads the summary.
+        overall, band, floor_reason = float(ins["score"]), ins["band"], ins["note"]
+        rest = [b for b in bits if not b.startswith("Band raised to") and "insolvent" not in b.lower() and "administration" not in b.lower()]
+        summary = ins["note"] + (" " + "; ".join(rest[:2]) if rest else "")   # note is a full sentence
+    elif ins.get("enabled"):
+        overall = min(overall, float(ins["other_max_score"]))
     out = {"overall_score": round(overall, 1), "weighted_score": round(weighted, 1), "band": band,
-           "band_floor_reason": floor_reason, "summary": "; ".join(bits) or "No factor scored above moderate",
+           "band_floor_reason": floor_reason, "summary": summary,
            "missing_factors": [k for k, r in res.items() if r.score is None and w.get(k, 0) > 0]}
     for k, r in res.items():
         out[f"score_{k}"] = None if r.score is None else round(r.score, 1)

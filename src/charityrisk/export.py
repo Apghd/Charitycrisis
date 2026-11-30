@@ -32,7 +32,7 @@ def dump(obj, path: Path):
     path.write_text(json.dumps(clean(obj), separators=(",", ":"), ensure_ascii=False))
 
 
-def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cfg, as_of, n_snapshots):
+def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cfg, as_of, n_snapshots, archive_dir=None):
     df = (scores.merge(feat.drop(columns=["registered_charity_number", "charity_name"]), on="organisation_number", how="left")
           .merge(attrs[["organisation_number", "region", "region_source"]], on="organisation_number", how="left")
           .sort_values(["overall_score", "weighted_score"], ascending=False).reset_index(drop=True))
@@ -63,7 +63,8 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
                       "total_funds": r.get("funds_total"), "cash": r.get("assets_cash"), "creditors_1yr": r.get("creditors_1yr"),
                       "employees": r.get("count_employees"), "db_pension": r.get("db_pension"),
                       "consolidated": r.get("consolidated_accounts")},
-            "trustees": {"n": r.get("n_trustees"), "appointed_last_12m": r.get("n_recent")},
+            "trustees": {"n": r.get("n_trustees"), "appointed_last_12m": r.get("n_recent"),
+                         "resigned_12m": r.get("trustees_resigned_12m"), "tracking_since": r.get("trustee_tracking_since")},
             "metrics": key_metrics(r, cfg),
             "contributions": contributions(r, cfg),
             "register_url": REGISTER_URL.format(org=org)}
@@ -71,13 +72,20 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
         dump(v, out / "detail" / f"{k}.json")
     dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records")}, out / "trends.json")
     dump(risers, out / "risers.json")
+    # Monthly archive (ranking + factor scores) is published as-is from the committed data/archive/.
+    arch_src = Path(archive_dir) if archive_dir else None
+    if arch_src and arch_src.exists():
+        (out / "archive").mkdir(parents=True, exist_ok=True)
+        for f in list(arch_src.glob("????-??.json.gz")) + [arch_src / "index.json"]:
+            if f.exists():
+                (out / "archive" / f.name).write_bytes(f.read_bytes())
     bt_path = Path(__file__).resolve().parents[2] / "docs" / "validation" / "live_backtest.json"
     if bt_path.exists():
         (out / "backtest.json").write_text(bt_path.read_text())
     fy = pd.to_datetime(df.latest_fy_end)
     dump({"extract_date": as_of, "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
           "config_version": cfg["version"], "weights": cfg["weights"], "bands": cfg["bands"], "size_bands": cfg["size_bands"],
-          "thresholds": {k: cfg[k] for k in ["deficit", "reserves", "filings", "regulatory", "trustees", "income_decline", "cost_growth", "liquidity", "govt_dependency"]},
+          "thresholds": {k: cfg[k] for k in ["deficit", "reserves", "filings", "regulatory", "trustees", "income_decline", "cost_growth", "liquidity", "govt_dependency", "insolvent"] if k in cfg},
           "n_charities": len(df), "band_counts": df.band.value_counts().to_dict(), "n_snapshots": n_snapshots,
           "median_latest_fy_end": fy.median(), "share_latest_accounts_over_12m_old": float((pd.Timestamp(as_of) - fy > pd.Timedelta(days=365)).mean()),
           "n_shards": N_SHARDS}, out / "meta.json")

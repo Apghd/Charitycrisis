@@ -218,17 +218,22 @@ def test_regulatory_clean():
 
 
 # ------------------------------------------------------------------ 5. trustees
-def test_trustee_counts():
+def test_trustee_rule_board_size_and_resignations():
     T = CFG["trustees"]
-    assert S.score_trustees(base(n_trustees=2, n_recent=0), T).score == 60
-    assert S.score_trustees(base(n_trustees=2, n_recent=0, has_corporate_trustee=True), T).score == 20
-    assert S.score_trustees(base(n_trustees=0), T).score == 80
+    since = dt.date(2026, 11, 29)
+    sc = lambda **k: S.score_trustees(base(trustee_tracking_since=since, **k), T)
+    assert sc(n_trustees=8, trustees_resigned_12m=0).score == 0
+    assert sc(n_trustees=5, trustees_resigned_12m=0).score == T["small_board_score"]          # 5 or fewer
+    assert sc(n_trustees=6, trustees_resigned_12m=1).score == 0                               # one resignation is not enough
+    assert sc(n_trustees=8, trustees_resigned_12m=2).score == T["resignations_score"]
+    both = sc(n_trustees=4, trustees_resigned_12m=3)
+    assert both.score == T["both_score"] and "3 trustees resigned" in both.reasons[0] and "Board of 4" in both.reasons[1]
+    assert sc(n_trustees=0).score == T["none_listed_score"]
 
 
-def test_trustee_turnover():
-    T = CFG["trustees"]
-    assert S.score_trustees(base(n_trustees=8, n_recent=2), T).score == 0
-    assert S.score_trustees(base(n_trustees=8, n_recent=4), T).score == pytest.approx(70)
+def test_trustee_resignations_unknown_before_history():
+    r = S.score_trustees(base(n_trustees=9, trustees_resigned_12m=None, trustee_tracking_since=None), CFG["trustees"])
+    assert r.score == 0 and any("not yet measurable" in x for x in r.reasons)
 
 
 def test_trustees_skipped_point_in_time():
@@ -275,9 +280,9 @@ def test_healthy_charity_low():
 
 
 def test_floor_raises_band_with_reason_first():
-    out = S.score_charity(base(insolvent=True), CFG)
+    out = S.score_charity(base(reports=[{"name": "INTERIM MANAGER", "published": dt.date(2026, 1, 1)}]), CFG)
     assert out["band"] == "Severe" and out["overall_score"] >= CFG["bands"]["floor_score"]["Severe"]
-    assert out["summary"].startswith("Band raised to Severe: Marked insolvent")
+    assert out["summary"].startswith("Band raised to Severe: Interim Manager")
 
 
 def test_floored_score_stays_in_band_and_orders_by_weighted():
@@ -289,8 +294,9 @@ def test_floored_score_stays_in_band_and_orders_by_weighted():
 
 
 def test_floored_charities_no_longer_tie():
-    a = S.score_charity(base(insolvent=True), CFG)
-    worse = S.score_charity(base(insolvent=True, reserves=10_000, funds_unrestricted=10_000, assets_cash=10_000,
+    im = [{"name": "INTERIM MANAGER", "published": dt.date(2026, 1, 1)}]   # Severe band rule, not the Insolvent category
+    a = S.score_charity(base(reports=im), CFG)
+    worse = S.score_charity(base(reports=im, reserves=10_000, funds_unrestricted=10_000, assets_cash=10_000,
                                  years=yrs((600e3, 900e3), (1e6, 900e3), (1e6, 900e3), (1e6, 900e3))), CFG)
     assert a["band"] == worse["band"] == "Severe" and worse["overall_score"] > a["overall_score"]
 
@@ -373,3 +379,27 @@ def test_zero_unrestricted_with_complete_split_is_a_conflict():
     r, capped = S.free_reserves(f, R)
     assert r == 0 and capped
     assert "conflicts with the balance sheet" in S.score_reserves(f, R).reasons[0]
+
+
+# ------------------------------------------------------------------ Insolvent category (2026.12-s5)
+NOTE = "The Charity Commission register shows this charity as insolvent or in administration."
+
+
+def test_insolvent_flag_gives_category_and_100():
+    for flags in ({"insolvent": True}, {"in_administration": True}, {"insolvent": True, "in_administration": True}):
+        out = S.score_charity(base(**flags), CFG)
+        assert out["band"] == "Insolvent" and out["overall_score"] == 100.0
+        assert out["summary"].startswith(NOTE) and out["band_floor_reason"] == NOTE
+        assert ".;" not in out["summary"] and ";;" not in out["summary"]
+
+
+def test_non_insolvent_never_reaches_100():
+    worst = base(years=yrs(*[(1e6, 3e6)] * 4), reserves=0, funds_unrestricted=-5e6, assets_cash=0, creditors_1yr=1e6,
+                 reporting_status="Submission Double Default", late_count=5, n_trustees=0, govt_income=1e6,
+                 reports=[{"name": "INTERIM MANAGER", "published": dt.date(2026, 1, 1)}])
+    out = S.score_charity(worst, CFG)
+    assert out["band"] == "Severe" and out["overall_score"] <= 99.9
+
+
+def test_insolvent_is_top_band():
+    assert S.BANDS[-1] == "Insolvent"

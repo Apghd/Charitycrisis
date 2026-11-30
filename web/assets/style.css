@@ -108,6 +108,21 @@ nav.main a:hover { color: var(--ink); border-bottom-color: var(--ink); }
 nav.main a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .stamp { margin-left: auto; align-self: center; color: var(--ink-2); font-size: 12px; padding: 8px 0; }
 
+/* ---------- partner logo & credit ---------- */
+.brand { order: 3; margin-left: auto; align-self: center; display: inline-flex; line-height: 0; padding: 4px 0; transition: opacity var(--t) ease; }
+header.site .stamp { order: 4; flex: 1 0 100%; text-align: right; margin-left: 0; padding: 0 0 8px; }
+.brand img { height: 32px; width: auto; display: block; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand { background: #FFFFFF; padding: 5px 8px; } }
+:root[data-theme="dark"] .brand { background: #FFFFFF; padding: 5px 8px; }
+.credit { margin: -8px 0 18px; font-size: 14px; color: var(--ink-2); max-width: 75ch; }
+
+/* ---------- score scale (top of dashboard) ---------- */
+.scale { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 12px 16px; margin: 0 0 16px; }
+.scale-head { margin: 0 0 8px; font-size: 14px; }
+.scale-bands { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.scale-bands li { display: inline-flex; align-items: center; gap: 8px; }
+.scale-range { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-2); }
+
 /* ---------- surfaces ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow);
@@ -172,6 +187,9 @@ td.reasons { color: var(--ink-2); min-width: 280px; max-width: 520px; }
 .band-Low i { background: var(--band-low); } .band-Moderate i { background: var(--band-moderate); }
 .band-High i { background: var(--band-high); } .band-Severe i { background: var(--band-severe); }
 .badge.band-Severe { background: var(--band-severe); color: var(--band-severe-ink); padding: 5px 7px; }
+/* Insolvent: top category, neutral black/white (not a step of the risk colour ramp) */
+.badge.band-Insolvent { background: var(--ink); color: var(--surface); padding: 5px 7px; }
+.badge.band-Insolvent i { background: var(--surface); width: 6px; height: 6px; box-shadow: none; border-radius: 0; transform: rotate(45deg); }
 .badge.band-Severe i { background: var(--band-severe-ink); width: 6px; height: 6px; box-shadow: none; }
 /* hairline edge so light swatches stay visible against the surface (graphic contrast) */
 .badge i, .legend i.rect { box-shadow: inset 0 0 0 1px var(--line); }
@@ -192,15 +210,31 @@ button.toggle[aria-expanded="true"]::after { transform: translate(-50%, -50%) ro
 button.toggle:active { transform: scale(0.94); }
 
 /* ---------- states & notes ---------- */
-.stale { display: inline-block; margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; color: var(--neg);
+.overdue-acct { display: inline-block; margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; color: var(--neg);
   font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; line-height: 1.5; }
 .acct-none { color: var(--ink-2); font-style: italic; }
-.stale-note { color: var(--neg); }
+.warn-note { color: var(--neg); }
 .notice-warn { border-left-color: var(--neg); }
 .notice-warn strong { color: var(--neg); }
 tr.empty-row td { padding: 28px 16px; text-align: center; color: var(--ink-2); background: var(--surface); }
 tr.empty-row p { margin: 0 0 12px; }
 .detail-panel h2.panel-h { font-size: 12px; margin: 18px 0 8px; }
+
+/* ---------- archives ---------- */
+.arch-counts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 14px; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+#arch-table td:nth-child(5) { min-width: 0; }
+@media (max-width: 760px) {
+  #arch-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #arch-table, #arch-table tbody { display: block; width: 100%; }
+  #arch-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  #arch-table tbody td { border: 0; padding: 2px 0; background: transparent !important; }
+  #arch-table td:nth-child(2) { order: 1; flex: 1 1 calc(100% - 74px); min-width: 0; overflow-wrap: anywhere; font-weight: 600; }  /* name */
+  #arch-table td:nth-child(4) { order: 2; flex: 0 0 66px; align-self: flex-start; text-align: right; font-size: 18px; font-weight: 700; } /* score */
+  #arch-table td:nth-child(3) { order: 3; }                                                                                          /* band */
+  #arch-table td:nth-child(1) { order: 4; text-align: left; font-size: 12px; color: var(--ink-2); }                                  /* rank */
+  #arch-table td:nth-child(1)::before { content: "Rank "; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+  #arch-table td:nth-child(5) { order: 5; flex: 1 1 100%; }                                                                          /* factors */
+}
 
 /* ---------- expanded details ---------- */
 @keyframes reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
@@ -218,7 +252,8 @@ tr.detail-row:hover > td { background: var(--canvas); }
 .detail-panel table.data { box-shadow: var(--shadow); border: 1px solid var(--line); }
 
 /* ---------- charity page bits ---------- */
-.kv { display: grid; grid-template-columns: minmax(0, 18em) minmax(0, 1fr); gap: 0 16px; font-size: 14px; margin: 0; }
+.kv { display: grid; grid-template-columns: minmax(0, 3fr) minmax(7.5em, 2fr); gap: 0 16px; font-size: 14px; margin: 0; }
+.kv dt, .kv dd { overflow-wrap: anywhere; min-width: 0; }   /* long values like 'Development/employment' must wrap */
 .kv dt, .kv dd { padding: 6px 0; border-bottom: 1px solid var(--rule); }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13.5px; }
@@ -259,6 +294,9 @@ footer.site { color: var(--ink-2); font-size: 12px; padding: 20px 0 44px; border
   nav.main { gap: 0 16px; }
   nav.main a { padding: 8px 0 8px; font-size: 13px; }
   .stamp { margin-left: 0; width: 100%; padding: 2px 0 8px; font-size: 11px; }
+  .brand { position: absolute; top: 10px; right: 16px; } .brand img { height: 26px; }
+  header.site .stamp { text-align: left; padding: 2px 0 8px; }
+  header.site .wrap { position: relative; } header.site .title { padding-right: 130px; }
   .filters { padding: 12px; }
   .filters label { flex: 1 1 140px; }
   .filters input[type=search], .filters select { width: 100%; max-width: 100%; }

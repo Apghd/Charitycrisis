@@ -23,7 +23,7 @@
 
   <h2>Scope and data</h2>
   <ul>
-    <li><strong>Source:</strong> the Commission's full register extract, published daily (Open Government Licence v3.0). The site is scheduled to rebuild every morning from the latest extract; the date in the header shows which extract is in use, and a warning appears if it is more than 36 hours old.</li>
+    <li><strong>Source:</strong> the Commission's full register extract (Open Government Licence v3.0). The Commission publishes it daily; this site updates <strong>once a month, on the 1st</strong> (retried on the 2nd and 3rd if a run fails). The date in the header shows which extract is in use, and a warning appears if it is more than 35 days old.</li>
     <li><strong>Scope:</strong> registered main charities (not linked subsidiary charities) whose latest reported gross income is over £500,000. Above that level charities must file Part B of the annual return, which gives the balance-sheet detail used here.</li>
     <li><strong>Five-year income and expenditure</strong> come from the annual return history (Part A gross figures, which exclude investment gains). <strong>Reserves, cash, creditors and pension</strong> come from the latest Part B.</li>
     <li><strong>Region</strong> is the region of the charity's registered contact postcode (ONS data via postcodes.io). That is usually its head office, not where it works. About 4.5% have no usable postcode and show as "Unknown".</li>
@@ -65,13 +65,13 @@
     <li><strong>Self-declared data.</strong> Free reserves are as the charity declared them. 8.9% declare nil, which may mean the field was left blank. 12.5% declare more than their unrestricted funds, which is impossible by definition, so the score caps them at unrestricted funds. Figures are not audited by the Commission.</li>
     <li><strong>Investment gains are excluded</strong> from gross income, so endowed charities and grant-makers often show deficits by design. Large reserves relative to the deficit reduce the deficit score.</li>
     <li><strong>Missing from the extract:</strong> regulatory alerts and action plans, unpublished or closed inquiries, insolvency of charities already removed, and past trustee boards. Only currently active published reports (inquiries, official warnings, interim managers) are included.</li>
-    <li><strong>Trustee turnover</strong> is a proxy: the share of the current board appointed in the last 12 months, and boards of fewer than three. The site saves daily trustee snapshots (ids and dates only, no names) so that actual resignations can be measured as history builds. Trustee and insolvency inputs could not be back-tested.</li>
+    <li><strong>Trustees:</strong> the register lists only current trustees, so resignations are measured from this site's own monthly trustee snapshots (ids and dates only, no names), which began on 29 Nov 2026. Until a full year of history exists, the "resigned in the last 12 months" count covers a shorter period. Trustee inputs and the Insolvent category could not be back-tested, because past boards and past insolvency flags are not published.</li>
     <li><strong>"Failure" is removal from the register</strong>, not insolvency. Some removals are orderly closures. Some distressed charities merge or are rescued and never appear as failures.</li>
     <li><strong>Monthly risers</strong> compare this site's own dated snapshots, so the history starts on the site's first run.</li>
   </ul>
 
   <h2>Updates and reproducibility</h2>
-  <p>A scheduled job is set to download the extract every morning, re-scores every charity, saves dated snapshots (never overwriting earlier ones), and rebuilds this site. If the extract looks incomplete (more than a 10% drop in charities in scope), the run stops and the previous version stays up. All code, configuration, snapshots and validation reports are in the <a href="https://github.com/Apghd/Charitycrisis">project repository</a>.</p>
+  <p>A scheduled job runs on the 1st of each month: it downloads the extract, re-scores every charity, saves that month's snapshot and <a href="archives.html">archive</a> (never overwriting earlier months), and rebuilds this site. If the extract looks incomplete (more than a 10% drop in charities in scope), the run stops and the previous version stays up. All code, configuration, snapshots and validation reports are in the <a href="https://github.com/Apghd/Charitycrisis">project repository</a>.</p>
 </main>
 <script type="module" src="assets/methodology.js"></script>
 </body>

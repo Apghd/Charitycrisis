@@ -29,3 +29,12 @@ Evidence: back-test on the 2023 and 2024 cohorts over 24 months, plus 2025 over 
 | **Zero unrestricted funds with a missing fund split → cap declared reserves at total funds, not at 0** | 96 charities with declared reserves were scored as having none. Where restricted plus endowment funds don't account for total funds, the £0 is an unfilled field (33 charities). Where the split is complete, the declared figure contradicts the balance sheet: the cap stays and the reason now says so. |
 | Money in reasons uses accounting brackets, units chosen after rounding | Fixes "(-£10.9m)" mixed notation and "£1000k" |
 Result: AUC 0.686 → **0.696** (2025: 0.743 → 0.746). High-or-Severe catches 38.3% → **43.6%** of failures, flagging 15.7% → 16.8% of charities. Failure rate by band 0.27 / 0.59 / 1.06 / 1.94%.
+
+## 2026.12-s5 (owner's changes)
+| Change | Detail |
+|---|---|
+| **New Insolvent category** | Charities the register marks as insolvent or in administration (161 on the 29 Nov 2026 extract) get band "Insolvent" and a score of exactly **100**, with the note "The Charity Commission register shows this charity as insolvent or in administration." All other charities are capped at 99.9, so 100 always means insolvent. Not back-testable: past insolvency flags are not published. |
+| **Trustee indicator replaced** (owner's rule) | Old: fewer than 3 trustees, or a large share appointed in the last 12 months. New: **2 or more trustees resigning in the last 12 months** (score 70) and/or a **board of 5 or fewer today** (score 50); both together 90; none listed 80. Weight unchanged at 5%. Resignations are measured from this project's own trustee snapshots (tracking began 29 Nov 2026), so the 12-month count builds up over the first year. A board of 5 or fewer applies to about 31% of charities. Not back-testable (past boards are not published). |
+| Monthly updates | The pipeline now runs on the 1st of each month (retries on the 2nd and 3rd), not daily. Scoring unchanged by this. |
+| Display only | "Stale" tag replaced by "Overdue accounts" at 22 months (see the site audit); no effect on scores. |
+Back-test (2023+24, 24m) is unchanged by these changes because neither the Insolvent category nor trustees can be scored point-in-time; regenerated in `docs/validation/live_backtest.json` for the new version.

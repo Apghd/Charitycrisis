@@ -1,0 +1,19 @@
+{
+ "months": [
+  {
+   "month": "2026-11",
+   "file": "2026-11.json.gz",
+   "extract_date": "2026-11-29",
+   "config_version": "2026.12-s5",
+   "n": 15448,
+   "band_counts": {
+    "Low": 9567,
+    "Moderate": 2864,
+    "High": 2006,
+    "Severe": 850,
+    "Insolvent": 161
+   },
+   "size_bytes": 648380
+  }
+ ]
+}

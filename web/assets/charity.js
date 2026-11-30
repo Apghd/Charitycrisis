@@ -1,4 +1,4 @@
-import { badge, el, failNotice, fmtDate, getJSON, header, lagNotice, money, num, setTitle, tableView } from "./common.js";
+import { OVERDUE_ACCOUNTS_MONTHS, accountsAgeMonths, badge, el, failNotice, fmtDate, getJSON, header, lagNotice, money, num, overdueAccountsText, setTitle, tableView } from "./common.js";
 import { lineChart } from "./charts.js";
 import { keyFigures, scoreBuildUp } from "./breakdown.js";
 
@@ -28,13 +28,15 @@ const main = document.getElementById("main");
       el("div", {}, el("div", { class: "muted small" }, "Rank"), el("div", { style: "font-size:18px" }, `${num(c.rank)} of ${num(meta.n_charities)}`)),
       el("div", { style: "flex:1;min-width:260px" }, el("div", { class: "muted small" }, "Why"), el("div", {}, c.summary))));
   const notes = [];
-  if (c.floor) notes.push(el("li", {}, `${c.floor}. The weighted average alone is ${c.weighted_score.toFixed(1)}; band rules can raise, never lower, the band.`));
+  if (c.band === "Insolvent") notes.push(el("li", { class: "warn-note" }, `${c.floor} Charities in the Insolvent category are given a score of 100; the weighted average of the factors alone is ${c.weighted_score.toFixed(1)}.`));
+  else if (c.floor) notes.push(el("li", {}, `${c.floor}. The weighted average alone is ${c.weighted_score.toFixed(1)}; band rules can raise, never lower, the band.`));
   if (c.missing.length) notes.push(el("li", {}, `No data for: ${c.missing.map(k => (c.factors.find(f => f.key === k) || {}).label || k).join(", ")}. Those factors are left out and the other weights re-scaled.`));
   const fyEnd = c.metrics?.fy_end;
-  if (!fyEnd) notes.push(el("li", { class: "stale-note" }, "No accounts for this charity remain in the register extract (its latest filing is too old to be included, or its finances are suppressed). Financial factors could not be scored; the band rests on the remaining evidence."));
+  if (!fyEnd) notes.push(el("li", { class: "warn-note" }, "No accounts for this charity remain in the register extract (its latest filing is too old to be included, or its finances are suppressed). Financial factors could not be scored; the band rests on the remaining evidence."));
   else {
-    const months = (Date.parse(meta.extract_date) - Date.parse(fyEnd)) / (30.44 * 864e5);
-    if (months > 18) notes.push(el("li", { class: "stale-note" }, `Stale accounts: the latest accounts on file are for the year to ${fmtDate(fyEnd)}, ${Math.floor(months)} months before this extract.`));
+    const months = accountsAgeMonths(fyEnd, meta.extract_date);
+    if (months > OVERDUE_ACCOUNTS_MONTHS) notes.push(el("li", { class: "warn-note" },
+      `Overdue accounts: the latest accounts on file are for the year to ${fmtDate(fyEnd)}. ${overdueAccountsText(months)}`));
   }
   if (c.region_source === "area") notes.push(el("li", {}, "Region is approximate (from the postcode area; the exact postcode could not be looked up)."));
 
@@ -42,7 +44,9 @@ const main = document.getElementById("main");
     ["Latest income", money(c.financials.at(-1)?.income)], ["Size band", c.size || "–"],
     ["Region (registered address)", c.region || "–"], ["Charity type", c.charity_type || "–"],
     ["Reporting status", c.reporting_status || "–"], ["Causes", c.causes.join("; ") || "–"],
-    ["Trustees", c.trustees.n == null ? "–" : `${c.trustees.n} (${c.trustees.appointed_last_12m || 0} appointed in last 12 months)`]]));
+    ["Trustees", c.trustees.n == null ? "–" : `${c.trustees.n} on the board · ${c.trustees.appointed_last_12m || 0} appointed in the last 12 months · ` +
+      (c.trustees.tracking_since == null ? "resignations not yet measurable" :
+        `${c.trustees.resigned_12m ?? 0} resigned since tracking began (${fmtDate(c.trustees.tracking_since)}; counts up to 12 months)`)]]));
 
   const factors = el("div", { class: "card" }, el("h2", { style: "margin-top:0" }, "How the score adds up"),
     el("p", { class: "muted small" }, "Each factor is scored 0–100 (higher means more risk) and weighted. See the methodology page for the rules."),

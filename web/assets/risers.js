@@ -26,12 +26,12 @@ function table(list, names) {
     body.replaceChildren(el("p", { class: "notice" },
       `History is still building. The site has ${rz.snapshots.length} dated snapshot${rz.snapshots.length === 1 ? "" : "s"} so far `,
       rz.snapshots.length ? `(first: ${fmtDate(rz.snapshots[0])}). ` : ". ",
-      "Risers appear after the second daily run. A full month-on-month comparison needs snapshots in two calendar months."));
+      "Risers appear once there are two monthly snapshots to compare. The site updates on the 1st of each month."));
     return;
   }
-  const parts = [el("h2", {}, `Last ${rz.window_days} days`),
+  const parts = [el("h2", {}, "Since the previous monthly update"),
     el("p", { class: "muted small" }, `Snapshot of ${fmtDate(rz.from)} compared with ${fmtDate(rz.to)}. Charities moving up a band are listed first, then by size of rise (top 100).`,
-      rz.partial_window ? " History is shorter than the full window, so this compares with the earliest snapshot." : ""),
+      rz.partial_window ? " There is not yet a snapshot a full month earlier, so this compares with the earliest one." : ""),
     table(rz.rolling, names)];
   if (rz.months.length) {
     const sel = el("select", { id: "month" }, [...rz.months].reverse().map((m, i) => el("option", { value: String(rz.months.length - 1 - i) }, m.month)));
@@ -39,7 +39,7 @@ function table(list, names) {
     const show = () => { const m = rz.months[Number(sel.value)];
       holder.replaceChildren(el("p", { class: "muted small" }, `Last snapshot of the previous month (${fmtDate(m.from)}) compared with the last snapshot of ${m.month} (${fmtDate(m.to)}).`), table(m.risers, names)); };
     sel.addEventListener("change", show);
-    parts.push(el("h2", {}, "By calendar month"), el("div", { class: "filters" }, el("label", {}, "Month", sel)), holder);
+    parts.push(el("h2", {}, "Earlier months"), el("div", { class: "filters" }, el("label", {}, "Month", sel)), holder);
     show();
   }
   parts.push(el("p", { class: "muted small" }, "Rises labelled “scoring method changed” span a change to the scoring configuration, so part of the rise is methodological. See the changelog on the methodology page."));
