@@ -14,6 +14,21 @@
     "Insolvent": 161
    },
    "size_bytes": 648380
+  },
+  {
+   "month": "2026-12",
+   "file": "2026-12.json.gz",
+   "extract_date": "2026-12-01",
+   "config_version": "2026.12-s5",
+   "n": 15459,
+   "band_counts": {
+    "Low": 9576,
+    "Moderate": 2868,
+    "High": 2008,
+    "Severe": 846,
+    "Insolvent": 161
+   },
+   "size_bytes": 648807
   }
  ]
 }
