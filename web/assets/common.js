@@ -79,6 +79,7 @@ export async function header(active) {
     el("br", {}), `A project of ${PARTNER.name}, experts in charity change and transformation: `,
     el("a", { href: PARTNER.url, rel: "noopener" }, PARTNER.url.replace("https://", "")), "."));
   document.body.append(foot);
+  scrollReveal();
   try {
     const m = await getJSON("data/meta.json");
     stamp.textContent = `Register extract ${fmtDate(m.extract_date)} · scoring ${m.config_version}`;
@@ -133,4 +134,34 @@ export function scoreScale(meta) {
     el("p", { class: "scale-head" }, el("strong", {}, "Risk score: "), "0 is very low risk; 100 is insolvent",
       ins.enabled ? " (the Charity Commission register shows the charity as insolvent or in administration)." : "."),
     el("ol", { class: "scale-bands" }, rows.map(([band, range]) => el("li", {}, badge(band), el("span", { class: "scale-range" }, range)))));
+}
+
+// Scroll reveal: blocks and table rows below the fold fade and slide up as they scroll into view.
+// Only elements still off-screen are hidden, so nothing visible on load ever flickers.
+// No IntersectionObserver, or the reader prefers reduced motion: nothing is hidden.
+// The classes are removed after the transition, so the elements' own hover transitions come back.
+const REVEAL = "main > *, #body > *, .grid2 > *, table.data > tbody > tr:not(.detail-row), footer.site";
+function scrollReveal() {
+  if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const io = new IntersectionObserver(entries => {
+    entries.filter(e => e.isIntersecting).forEach((e, i) => {
+      const t = e.target, delay = Math.min(i, 4) * 70;
+      io.unobserve(t);
+      t.style.transitionDelay = `${delay}ms`;
+      t.classList.add("sr-in");
+      setTimeout(() => { t.classList.remove("sr", "sr-in"); t.style.transitionDelay = ""; }, 900 + delay);
+    });
+  }, { rootMargin: "0px 0px -6% 0px" });
+  const scan = root => {
+    if (!(root instanceof Element)) return;
+    const found = [root, ...root.querySelectorAll(REVEAL)].filter(n =>
+      n.matches(REVEAL) && !n.classList.contains("sr") && !n.querySelector(REVEAL)    // containers: their children reveal instead
+      && !n.closest("details:not([open])"));                                        // collapsed "view as table" stays as it is
+    const below = found.filter(n => n.getBoundingClientRect().top >= innerHeight);     // measure all first, then write
+    below.forEach(n => { n.classList.add("sr"); io.observe(n); });
+  };
+  scan(document.body);
+  // Most pages build their content after fetching data, so watch for blocks added later.
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan)))
+    .observe(document.body, { childList: true, subtree: true });
 }
