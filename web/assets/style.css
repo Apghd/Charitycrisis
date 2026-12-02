@@ -356,9 +356,14 @@ footer.site { color: var(--ink-2); font-size: 12px; padding: 20px 0 44px; border
 }
 
 /* ---------- scroll reveal (classes set by common.js; nothing is hidden without JS) ---------- */
-.sr { opacity: 0; translate: 0 18px; transition: opacity 600ms var(--ease), translate 600ms var(--ease); }
-.sr.sr-in { opacity: 1; translate: none; }
-@media print { .sr { opacity: 1 !important; translate: none !important; } }
+/* Rises 44px out of a soft blur on a long ease-out, so it settles gently instead of popping in. */
+.sr { --sr-ease: cubic-bezier(.16, 1, .3, 1);
+  opacity: 0; translate: 0 44px; scale: .985; filter: blur(10px); will-change: opacity, translate, filter;
+  /* !important: rows and cards have their own hover transitions with higher specificity; this
+     applies only while revealing (common.js removes .sr afterwards, so hover effects return). */
+  transition: opacity 900ms var(--sr-ease), translate 1100ms var(--sr-ease), scale 1100ms var(--sr-ease), filter 900ms var(--sr-ease) !important; }
+.sr.sr-in { opacity: 1; translate: none; scale: none; filter: blur(0); }
+@media print { .sr { opacity: 1 !important; translate: none !important; scale: none !important; filter: none !important; } }
 
 /* ---------- accessibility ---------- */
 @media (prefers-reduced-motion: reduce) {
