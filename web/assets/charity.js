@@ -7,13 +7,19 @@ const main = document.getElementById("main");
 (async () => {
   let meta;
   try { meta = await header(""); } catch (e) { failNotice(main, e); return; }
-  const org = Number(new URLSearchParams(location.search).get("org"));
-  if (!org) { main.replaceChildren(el("p", { class: "notice" }, "No charity selected. "), el("a", { href: "index.html" }, "Back to the ranked list")); return; }
+  // ?no=<registered charity number> is the public form; ?org=<Commission organisation number> is kept for older links.
+  const q = new URLSearchParams(location.search);
+  const no = Number(q.get("no")), byOrg = Number(q.get("org"));
+  if (!no && !byOrg) { main.replaceChildren(el("p", { class: "notice" }, "No charity selected. "), el("a", { href: "index.html" }, "Back to the ranked list")); return; }
   let c;
-  try { c = (await getJSON(`data/detail/${org % meta.n_shards}.json`))[String(org)]; } catch (e) { failNotice(main, e); return; }
+  try {
+    const org = no ? (await getJSON(`data/no/${no % meta.n_shards}.json`))[String(no)] : byOrg;
+    c = org ? (await getJSON(`data/detail/${org % meta.n_shards}.json`))[String(org)] : undefined;
+  } catch (e) { failNotice(main, e); return; }
   if (!c) { main.replaceChildren(el("p", { class: "notice" }, "This charity is not in the current scope (registered, latest income over £500k)."),
                                  el("a", { href: "index.html" }, "Back to the ranked list")); return; }
   setTitle(c.name);
+  if (String(c.regno) !== q.get("no")) history.replaceState(null, "", `charity.html?no=${c.regno}${location.hash}`);  // show the charity number in the address bar
 
   const pb = c.partb || {};
   const kv = (pairs) => el("dl", { class: "kv" }, pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));

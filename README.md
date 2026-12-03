@@ -47,7 +47,7 @@ python scripts/validation/sample_check.py work/parquet out/scores.parquet out/sa
 | Page | What it shows |
 |---|---|
 | `index.html` | Ranked list with search (name or charity number) and filters for band, size, cause and region. Rank is always the position among all charities. The filtered list can be downloaded as CSV, and filters are kept in the URL so a view can be shared. |
-| `charity.html?org=<organisation_number>` | Band, score, rank and summary; each factor's score with its reasons; 5-year income and expenditure chart (with table view); Part B balance sheet; profile; link to the official register entry |
+| `charity.html?no=<charity number>` (older `?org=<organisation_number>` links still work) | Band, score, rank and summary; each factor's score with its reasons; 5-year income and expenditure chart (with table view); Part B balance sheet; profile; link to the official register entry |
 | `trends.html` | Deficit share and median free reserves by accounts year (incomplete years marked hollow and explained); risk-band shares at like-for-like point-in-time dates; group comparison. Breakdowns: size, cause, region. |
 | `risers.html` | Biggest score rises over the last 30 days and by calendar month, from the committed snapshots, with the factors that drove each rise |
 | `methodology.html` | Method, live weights and thresholds (read from the deployed config), validation results, limitations |

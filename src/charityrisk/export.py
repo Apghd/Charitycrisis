@@ -32,6 +32,16 @@ def dump(obj, path: Path):
     path.write_text(json.dumps(clean(obj), separators=(",", ":"), ensure_ascii=False))
 
 
+def charity_number_lookup(recs) -> dict[int, dict]:
+    """{shard: {charity number: organisation number}} for charity.html?no=<charity number>.
+    Every shard is present (possibly empty), so the page can tell "not in scope" from "data missing"."""
+    shards: dict[int, dict] = {k: {} for k in range(N_SHARDS)}
+    for r in recs:
+        no = int(r["registered_charity_number"])
+        shards[no % N_SHARDS][str(no)] = int(r["organisation_number"])
+    return shards
+
+
 def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cfg, as_of, n_snapshots, archive_dir=None):
     df = (scores.merge(feat.drop(columns=["registered_charity_number", "charity_name"]), on="organisation_number", how="left")
           .merge(attrs[["organisation_number", "region", "region_source"]], on="organisation_number", how="left")
@@ -70,6 +80,8 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
             "register_url": REGISTER_URL.format(org=org)}
     for k, v in shards.items():
         dump(v, out / "detail" / f"{k}.json")
+    for k, v in charity_number_lookup(recs).items():
+        dump(v, out / "no" / f"{k}.json")
     dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records")}, out / "trends.json")
     dump(risers, out / "risers.json")
     # Monthly archive (ranking + factor scores) is published as-is from the committed data/archive/.
