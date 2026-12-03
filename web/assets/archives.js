@@ -59,7 +59,7 @@ function rankingView(d, entry) {
     pg.textContent = `Page ${page + 1} of ${pages}`; prev.disabled = page === 0; next.disabled = page >= pages - 1;
     const rows = view.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(r => el("tr", {},
       el("td", { class: "num" }, r.rank.toLocaleString("en-GB")),
-      el("td", {}, el("a", { href: `charity.html?org=${r.org}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
+      el("td", {}, el("a", { href: `charity.html?no=${r.regno}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
       el("td", {}, badge(r.band)),
       el("td", { class: "num" }, Number(r.score).toFixed(1)),
       el("td", { class: "small muted" }, factorText(r))));
@@ -108,7 +108,7 @@ function compareView(a, ea, b, eb) {
     el("caption", { class: "muted small", style: "text-align:left;caption-side:top" }, caption),
     el("thead", {}, el("tr", {}, ["Charity", "Band", "Score", "Change"].map((h, i) => el("th", { scope: "col", class: i > 1 ? "num" : null }, h)))),
     el("tbody", {}, list.length ? list.map(x => el("tr", {},
-      el("td", {}, el("a", { href: `charity.html?org=${x.r.org}` }, x.r.name)),
+      el("td", {}, el("a", { href: `charity.html?no=${x.r.regno}` }, x.r.name)),
       el("td", {}, x.p.band === x.r.band ? badge(x.r.band) : el("span", {}, badge(x.p.band), " → ", badge(x.r.band))),
       el("td", { class: "num" }, `${Number(x.p.score).toFixed(1)} → ${Number(x.r.score).toFixed(1)}`),
       el("td", { class: "num" }, `${x.d > 0 ? "+" : ""}${x.d.toFixed(1)}`))) : [el("tr", {}, el("td", { colspan: "4" }, "None."))])));

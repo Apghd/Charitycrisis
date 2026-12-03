@@ -50,7 +50,7 @@ function render() {
     const tr = el("tr", {},
       el("td", {}, btn),
       el("td", { class: "num" }, r.rank.toLocaleString("en-GB")),
-      el("td", {}, el("a", { href: `charity.html?org=${r.org}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
+      el("td", {}, el("a", { href: `charity.html?no=${r.regno}` }, r.name), el("div", { class: "muted small" }, `No. ${r.regno}`)),
       el("td", {}, badge(r.band)),
       el("td", { class: "num" }, r.score.toFixed(1)),
       el("td", { class: "num" }, money(r.income)),

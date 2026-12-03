@@ -136,22 +136,33 @@ export function scoreScale(meta) {
     el("ol", { class: "scale-bands" }, rows.map(([band, range]) => el("li", {}, badge(band), el("span", { class: "scale-range" }, range)))));
 }
 
-// Scroll reveal: blocks and table rows below the fold fade and slide up as they scroll into view.
+// Scroll reveal: blocks and table rows below the fold rise out of a soft blur as they scroll into view.
 // Only elements still off-screen are hidden, so nothing visible on load ever flickers.
 // No IntersectionObserver, or the reader prefers reduced motion: nothing is hidden.
 // The classes are removed after the transition, so the elements' own hover transitions come back.
 const REVEAL = "main > *, #body > *, .grid2 > *, table.data > tbody > tr:not(.detail-row), footer.site";
 function scrollReveal() {
   if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const io = new IntersectionObserver(entries => {
-    entries.filter(e => e.isIntersecting).forEach((e, i) => {
-      const t = e.target, delay = Math.min(i, 4) * 70;
-      io.unobserve(t);
-      t.style.transitionDelay = `${delay}ms`;
-      t.classList.add("sr-in");
-      setTimeout(() => { t.classList.remove("sr", "sr-in"); t.style.transitionDelay = ""; }, 900 + delay);
+  const show = (t, i) => {
+    const delay = Math.min(i, 5) * 90;
+    io.unobserve(t);
+    t.style.transitionDelay = `${delay}ms`;
+    t.classList.add("sr-in");
+    setTimeout(() => { t.classList.remove("sr", "sr-in"); t.style.transitionDelay = ""; }, 1250 + delay);
+  };
+  const io = new IntersectionObserver(entries => entries.filter(e => e.isIntersecting).forEach((e, i) => show(e.target, i)),
+    { rootMargin: "0px 0px -12% 0px" });
+  // The last items on a page may never get 12% above the bottom edge: at the bottom, show whatever is on screen.
+  let ticking = false;
+  addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      if (scrollY + innerHeight < document.documentElement.scrollHeight - 4) return;
+      [...document.querySelectorAll(".sr:not(.sr-in)")].filter(n => n.getBoundingClientRect().top < innerHeight).forEach(show);
     });
-  }, { rootMargin: "0px 0px -6% 0px" });
+  }, { passive: true });
   const scan = root => {
     if (!(root instanceof Element)) return;
     const found = [root, ...root.querySelectorAll(REVEAL)].filter(n =>

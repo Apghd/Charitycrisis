@@ -8,7 +8,7 @@ function table(list, names) {
     el("thead", {}, el("tr", {}, ["Charity", "Band", "Score", "Change", "What changed"].map((h, i) =>
       el("th", { scope: "col", class: i === 2 || i === 3 ? "num" : null }, h)))),
     el("tbody", {}, list.map(r => el("tr", {},
-      el("td", {}, el("a", { href: `charity.html?org=${r.organisation_number}` }, names[r.organisation_number] || `Charity ${r.registered_charity_number}`),
+      el("td", {}, el("a", { href: `charity.html?no=${r.registered_charity_number}` }, names[r.organisation_number] || `Charity ${r.registered_charity_number}`),
          el("div", { class: "muted small" }, `No. ${r.registered_charity_number}`)),
       el("td", {}, r.band_change > 0 ? el("span", {}, badge(r.band_prev), " → ", badge(r.band)) : badge(r.band)),
       el("td", { class: "num" }, `${r.overall_score_prev.toFixed(1)} → ${r.overall_score.toFixed(1)}`),

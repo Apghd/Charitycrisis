@@ -79,7 +79,7 @@ export function detailPanel(c) {
   return el("div", { class: "detail-panel" },
     el("h2", { class: "panel-h", style: "margin-top:0" }, "Key figures"), keyFigures(c),
     el("h2", { class: "panel-h" }, "How the score adds up"), scoreBuildUp(c),
-    el("p", { class: "small" }, el("a", { href: `charity.html?org=${c.org}` }, "Full detail and 5-year chart →"), " · ",
+    el("p", { class: "small" }, el("a", { href: `charity.html?no=${c.regno}` }, "Full detail and 5-year chart →"), " · ",
       el("a", { href: c.register_url, rel: "noopener" }, "Official register entry ↗")));
 }
 
