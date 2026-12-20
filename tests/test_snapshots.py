@@ -82,10 +82,28 @@ def test_risers(tmp_path):
     assert all(x["organisation_number"] != 2 for x in r["rolling"])  # score fell
 
 
-def test_risers_flag_method_change(tmp_path):
+def test_risers_never_compare_across_a_method_change(tmp_path):
+    # v1 snapshots, then the method changes to v2 on 1 Dec: nothing may be listed across the change
     SN.write_scores(*scores(SC[0], "v1"), dt.date(2026, 10, 1), tmp_path)
-    SN.write_scores(*scores(SC[3], "v2"), dt.date(2026, 11, 5), tmp_path)
-    assert "scoring method changed" in build_risers(tmp_path)["rolling"][0]["drivers"]
+    SN.write_scores(*scores(SC[1], "v1"), dt.date(2026, 11, 30), tmp_path)
+    SN.write_scores(*scores(SC[2], "v2"), dt.date(2026, 12, 1), tmp_path)
+    SN.write_scores(*scores(SC[3], "v2"), dt.date(2026, 12, 3), tmp_path)
+    r = build_risers(tmp_path)
+    assert r["status"] == "ok" and r["method"] == "v2"
+    assert r["rolling"] == [] and "scoring method changed" in r["rolling_message"]   # only 2 days of v2 history
+    dec = next(m for m in r["months"] if m["month"] == "2026-12")
+    assert dec["method_changed"] and dec["risers"] == [] and (dec["method_from"], dec["method_to"]) == ("v1", "v2")
+    nov = next(m for m in r["months"] if m["month"] == "2026-11")
+    assert not nov["method_changed"] and nov["risers"]          # same-method months still list risers
+
+
+def test_risers_use_the_earliest_snapshot_made_with_the_current_method(tmp_path):
+    SN.write_scores(*scores(SC[0], "v1"), dt.date(2026, 10, 1), tmp_path)
+    SN.write_scores(*scores(SC[1], "v2"), dt.date(2026, 11, 1), tmp_path)    # method changes here
+    SN.write_scores(*scores(SC[3], "v2"), dt.date(2026, 11, 20), tmp_path)   # 19 days later: a usable, partial window
+    r = build_risers(tmp_path)
+    assert (r["from"], r["to"], r["partial_window"]) == ("2026-11-01", "2026-11-20", True) and r["rolling"]
+    assert not r["rolling_message"]
 
 
 def test_risers_need_two_snapshots(tmp_path):

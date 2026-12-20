@@ -26,3 +26,22 @@ def test_boundary_and_order():
     for today in (D(2026, 12, 3), D(2027, 1, 1), D(2027, 11, 29), D(2030, 6, 15)):
         ds = band_dates(today)
         assert ds == sorted(set(ds)) and ds[-1] == today and ds[0] == D(2023, 11, 29)
+
+
+def test_beneficiary_dimension_counts_a_charity_in_each_group_and_skips_undeclared():
+    import pandas as pd
+    from charityrisk.config import load_config
+    from charityrisk.trends import _dims, tidy_label
+
+    cfg = load_config()
+    df = pd.DataFrame({"organisation_number": [1, 2, 3], "income": [6e5, 2e6, 9e6], "band": ["Low", "High", "Low"]})
+    attrs = pd.DataFrame({"organisation_number": [1, 2, 3], "region": ["London"] * 3, "causes": [["Animals"]] * 3,
+                          "beneficiaries": [["Children/young People", "Elderly/old People"], ["Children/young People"], None]})
+    b = _dims(df, attrs, cfg)
+    b = b[b.dimension == "Beneficiary"]
+    assert sorted(b.group) == ["Children/young people", "Children/young people", "Elderly/old people"]   # charity 1 in two groups
+    assert 3 not in set(b.organisation_number)                                                           # none declared: not a group
+    assert tidy_label("People Of A Particular Ethnic Or Racial Origin") == "People of a particular ethnic or racial origin"
+    assert tidy_label(None) is None
+    # without beneficiary data the other dimensions are unaffected
+    assert "Beneficiary" not in set(_dims(df, attrs.drop(columns="beneficiaries"), cfg).dimension)

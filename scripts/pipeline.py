@@ -19,6 +19,7 @@ from charityrisk.config import load_config  # noqa: E402
 from charityrisk.download import fetch_all  # noqa: E402
 from charityrisk.export import export_site_data  # noqa: E402
 from charityrisk.features import connect, current_population, extract_date  # noqa: E402
+from charityrisk.freeze import freeze_trends  # noqa: E402
 from charityrisk.regions import assign_regions  # noqa: E402
 from charityrisk.risers import build_risers  # noqa: E402
 from charityrisk.features import build_features  # noqa: E402
@@ -68,9 +69,12 @@ def main():
     print(f"Trustee snapshot: {write_trustees(trustees, as_of, snaps)}", flush=True)
 
     attrs = con.execute(f"""
-        SELECT c.organisation_number, c.charity_contact_postcode AS postcode_raw, w.causes
+        SELECT c.organisation_number, c.charity_contact_postcode AS postcode_raw, w.causes, b.beneficiaries
         FROM charity c LEFT JOIN (SELECT organisation_number, list(classification_description ORDER BY classification_code) causes
                                   FROM charity_classification WHERE classification_type = 'What' AND linked_charity_number = 0 GROUP BY 1) w
+             USING (organisation_number)
+             LEFT JOIN (SELECT organisation_number, list(classification_description ORDER BY classification_code) beneficiaries
+                        FROM charity_classification WHERE classification_type = 'Who' AND linked_charity_number = 0 GROUP BY 1) b
              USING (organisation_number)
         WHERE c.linked_charity_number = 0 AND c.organisation_number IN
               (SELECT organisation_number FROM charity_annual_return_history WHERE total_gross_income > {float(cfg['scope']['min_latest_income'])})""").df()
@@ -83,6 +87,7 @@ def main():
     bands = band_trends(con, cfg, attrs, as_of)
     export_site_data(a.site_data, scores, feat, attrs, fin, bands, risers, cfg, as_of, len(list_score_snapshots(snaps)), archive_dir=a.data_dir / 'archive')
     print(f"Site data -> {a.site_data} ({time.time() - t0:.0f}s)", flush=True)
+    print(f"Trends frozen: {freeze_trends(a.site_data / 'trends.json', cfg, as_of, a.data_dir / 'trends')}", flush=True)
 
 
 if __name__ == "__main__":

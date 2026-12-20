@@ -32,14 +32,26 @@ from .run import score_frame
 from .scoring import reserve_months
 
 
+def tidy_label(s):
+    """Sentence case for the register's Title Case labels ("Children/young People" -> "Children/young people")."""
+    return s[:1].upper() + s[1:].lower() if isinstance(s, str) else s
+
+
 def _dims(df: pd.DataFrame, attrs: pd.DataFrame, cfg) -> pd.DataFrame:
-    d = df.merge(attrs[["organisation_number", "region", "causes"]], on="organisation_number", how="left")
+    has_ben = "beneficiaries" in attrs.columns
+    d = df.merge(attrs[["organisation_number", "region", "causes"] + (["beneficiaries"] if has_ben else [])],
+                 on="organisation_number", how="left")
     d["size"] = d.income.map(lambda x: size_band(x, cfg))
     c = d.explode("causes")
-    return pd.concat([d.assign(dimension="All", group="All charities"),
-                      d.assign(dimension="Size", group=d["size"]),
-                      d.assign(dimension="Region", group=d.region.fillna("Unknown")),
-                      c.assign(dimension="Cause", group=c.causes.fillna("Unclassified"))], ignore_index=True)
+    parts = [d.assign(dimension="All", group="All charities"),
+             d.assign(dimension="Size", group=d["size"]),
+             d.assign(dimension="Region", group=d.region.fillna("Unknown")),
+             c.assign(dimension="Cause", group=c.causes.fillna("Unclassified"))]
+    if has_ben:   # the register's "Who" classification; a charity can serve several groups and counts in each
+        b = d.explode("beneficiaries")
+        b = b[b.beneficiaries.notna()]          # charities that declare no group (about 0.4%) are not a group
+        parts.append(b.assign(dimension="Beneficiary", group=b.beneficiaries.map(tidy_label)))
+    return pd.concat(parts, ignore_index=True)
 
 
 def financial_trends(con, attrs: pd.DataFrame, cfg, min_n: int = 10) -> pd.DataFrame:

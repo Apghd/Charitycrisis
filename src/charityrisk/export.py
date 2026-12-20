@@ -42,6 +42,16 @@ def charity_number_lookup(recs) -> dict[int, dict]:
     return shards
 
 
+def beneficiary_coverage(attrs, scores) -> dict | None:
+    """How many of today's in-scope charities declare at least one beneficiary group, and how many on average."""
+    if "beneficiaries" not in attrs.columns:
+        return None
+    cur = attrs[attrs.organisation_number.isin(scores.organisation_number)]
+    k = cur.beneficiaries.map(lambda v: len(v) if v is not None and not (isinstance(v, float) and math.isnan(v)) else 0)
+    return {"n": int(len(cur)), "with_any_pct": round(float((k > 0).mean() * 100), 1),
+            "avg_groups": round(float(k[k > 0].mean()), 1)}
+
+
 def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cfg, as_of, n_snapshots, archive_dir=None):
     df = (scores.merge(feat.drop(columns=["registered_charity_number", "charity_name"]), on="organisation_number", how="left")
           .merge(attrs[["organisation_number", "region", "region_source"]], on="organisation_number", how="left")
@@ -82,7 +92,8 @@ def export_site_data(out: Path, scores, feat, attrs, fin_tr, band_tr, risers, cf
         dump(v, out / "detail" / f"{k}.json")
     for k, v in charity_number_lookup(recs).items():
         dump(v, out / "no" / f"{k}.json")
-    dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records")}, out / "trends.json")
+    dump({"financial": fin_tr.to_dict("records"), "bands": band_tr.to_dict("records"),
+          "beneficiary": beneficiary_coverage(attrs, scores)}, out / "trends.json")
     dump(risers, out / "risers.json")
     # Monthly archive (ranking + factor scores) is published as-is from the committed data/archive/.
     arch_src = Path(archive_dir) if archive_dir else None

@@ -41,7 +41,9 @@ function tooltip(box) {
 
 /**
  * opts: { categories: [str], series: [{name, color: '--series-1', values: [num|null]}],
- *         yFormat: fn, height, hollow: Set(index) (incomplete points), note }
+ *         yFormat: fn, height, hollow: Set(index) (incomplete points), note,
+ *         yMin: number (optional lower bound for quantities that never approach zero; moves down if data goes below it,
+ *               so no point is ever clipped, and the chart states that the axis does not start at zero) }
  */
 export function lineChart(container, opts) {
   const box = el("div", { class: "chart" });
@@ -56,8 +58,14 @@ export function lineChart(container, opts) {
     return v == null ? "" : (opts.yFormat || String)(v) + (opts.series.length > 1 ? ` ${s.short || s.name}` : ""); };
   m.r = Math.max(24, Math.ceil(Math.max(...opts.series.map(s => endLabel(s).length)) * 7.4) + 14);
   const all = opts.series.flatMap(s => s.values).filter(v => v != null);
-  const sc = niceScale(Math.max(...all, 0)), yMax = sc.max;
-  const yMin = Math.min(0, ...all) < 0 ? -Math.ceil(-Math.min(...all) / sc.step) * sc.step : 0;
+  let sc, yMax, yMin;
+  if (opts.yMin != null && all.length) {
+    yMin = Math.min(opts.yMin, Math.floor(Math.min(...all)));
+    sc = niceScale(Math.max(...all) - yMin); yMax = yMin + sc.max;
+  } else {
+    sc = niceScale(Math.max(...all, 0)); yMax = sc.max;
+    yMin = Math.min(0, ...all) < 0 ? -Math.ceil(-Math.min(...all) / sc.step) * sc.step : 0;
+  }
 
   function draw() {
     const W = Math.max(280, box.clientWidth);
@@ -66,8 +74,8 @@ export function lineChart(container, opts) {
     const y = v => m.t + ih - ((v - yMin) / (yMax - yMin)) * ih;
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": opts.label || "" });
     for (let v = yMin; v <= yMax + 1e-9; v += sc.step) {
-      const yy = y(v), k = v === 0 ? 0 : 1;
-      svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: css(k === 0 && yMin === 0 ? "--axis" : "--grid"), "stroke-width": 1 }));
+      const yy = y(v);
+      svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: css(Math.abs(v - yMin) < 1e-9 && yMin >= 0 ? "--axis" : "--grid"), "stroke-width": 1 }));
       const t = svgEl("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end" }); t.textContent = fmt(v); svg.append(t);
     }
     if (yMin < 0) svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), stroke: css("--axis") }));
@@ -126,7 +134,9 @@ export function lineChart(container, opts) {
   }
   draw();
   new ResizeObserver(() => draw()).observe(box);
-  if (opts.note) container.append(el("p", { class: "muted small" }, opts.note));
+  const axisNote = yMin > 0 ? `The vertical axis starts at ${fmt(yMin)}, not zero, so differences look larger than they would on a zero-based axis.` : "";
+  const note = [axisNote, opts.note].filter(Boolean).join(" ");
+  if (note) container.append(el("p", { class: "muted small" }, note));
 }
 
 /**
