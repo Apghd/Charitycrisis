@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .scoring import FACTOR_LABELS, contributions, key_metrics, val
@@ -47,7 +48,7 @@ def beneficiary_coverage(attrs, scores) -> dict | None:
     if "beneficiaries" not in attrs.columns:
         return None
     cur = attrs[attrs.organisation_number.isin(scores.organisation_number)]
-    k = cur.beneficiaries.map(lambda v: len(v) if v is not None and not (isinstance(v, float) and math.isnan(v)) else 0)
+    k = cur.beneficiaries.map(lambda v: len(v) if isinstance(v, (list, tuple, np.ndarray)) else 0)   # missing -> None / NaN / NA
     return {"n": int(len(cur)), "with_any_pct": round(float((k > 0).mean() * 100), 1),
             "avg_groups": round(float(k[k > 0].mean()), 1)}
 
