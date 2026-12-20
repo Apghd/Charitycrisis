@@ -61,6 +61,10 @@ export function registerUrl(org) {
   return `https://register-of-charities.charitycommission.gov.uk/en/charity-search/-/charity-details/${org}/charity-overview`;
 }
 
+// Pages that name individual charities (the ranked list, risers, archives and charity pages, which pass active = "").
+// Aggregate pages (sector trends, methodology) carry no notice.
+const NAMED_PAGES = new Set(["index.html", "risers.html", "archives.html", ""]);
+
 export async function header(active) {
   const pages = [["index.html", "Ranked list"], ["trends.html", "Sector trends"], ["risers.html", "Monthly risers"], ["archives.html", "Archives"],
                  ["methodology.html", "Methodology & limitations"]];
@@ -79,6 +83,12 @@ export async function header(active) {
     el("br", {}), `A project of ${PARTNER.name}, experts in charity change and transformation: `,
     el("a", { href: PARTNER.url, rel: "noopener" }, PARTNER.url.replace("https://", "")), "."));
   document.body.append(foot);
+  if (NAMED_PAGES.has(active)) {
+    // Placed after the header, not inside <main>, because some pages (charity.html) replace main's contents once data loads.
+    h.after(el("div", { class: "wrap internal-notice" }, el("p", { class: "notice", id: "internal-notice" },
+      el("strong", {}, "Internal use only. "),
+      "These scores are indicative, not a finding about any charity. Please do not share this page, or quote or cite its scores, outside the team.")));
+  }
   scrollReveal();
   try {
     const m = await getJSON("data/meta.json");

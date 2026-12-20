@@ -133,6 +133,8 @@ header.site .stamp { order: 4; flex: 1 0 100%; text-align: right; margin-left: 0
   background: var(--notice); color: var(--notice-ink); border: 1px solid var(--line); border-left: 4px solid var(--ink);
   border-radius: 2px; box-shadow: var(--shadow); padding: 12px 16px; margin: 0 0 20px; font-size: 14px; max-width: 100%;
 }
+.internal-notice { padding-top: 16px; }
+.internal-notice .notice { margin-bottom: 12px; }
 .notice strong { text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; margin-right: 4px; }
 
 .card:focus-within { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
