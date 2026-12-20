@@ -50,9 +50,11 @@ const COMPLETE = 0.9;  // a financial year with fewer filings than 90% of the bu
   const MIN_SUMMARY_N = 100;                                              // groups smaller than this are left out of the written summary
 
   function renderCompare() {
-    const dim = $("dim").value;
+    // With "All" selected there is nothing to compare, so the table falls back to the size bands rather than showing one row.
+    const chosen = $("dim").value, dim = chosen === "All" ? "Size" : chosen;
     const latestBand = [...new Set(bands.map(r => r.as_of))].sort().at(-1);
     $("cmp-note").textContent = `Each group's figures for FY${lastComplete} (the latest year at least 90% filed) and its risk bands as at ${fmtDate(latestBand)}. Groups with fewer than 10 charities are hidden.` +
+      (chosen === "All" ? " Showing size bands; choose another breakdown above to compare causes, beneficiary groups or regions." : "") +
       (MULTI[dim] ? ` A charity with several ${MULTI[dim]} counts in each, so the groups overlap and their rows cannot be added together.` : "");
     const figures = (d, g) => {
       const f = fin.find(r => r.dimension === d && r.group === g && r.fy_year === lastComplete);
