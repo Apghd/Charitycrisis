@@ -1,4 +1,8 @@
-from charityrisk.export import N_SHARDS, charity_number_lookup
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from charityrisk.export import N_SHARDS, charity_number_lookup  # noqa: E402
 
 
 def test_charity_number_lookup_maps_charity_number_to_org_in_every_shard():

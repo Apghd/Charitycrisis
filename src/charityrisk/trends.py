@@ -10,8 +10,9 @@ financial_trends: by accounts financial year (the year the financial period ENDS
     `completeness` = filings that year / the most filings of any year. Years below 50%
     completeness at the START of the series (a retention artefact) are dropped; at the END
     they are kept but must be shown as incomplete.
-band_trends: % of charities in each risk band, scored point-in-time as at 29 November of recent
-    years and as at today (only filings received by each date; current-only inputs such as
+band_trends: % of charities in each risk band, scored point-in-time as at 29 November of every
+    year from 2023 and as at today (a 29 November within 28 days of today is left out; today's
+    extract stands in for it). Only filings received by each date; current-only inputs such as
     insolvency flags and trustees excluded on every date, so the series is like-for-like and
     differs slightly from the live scores). Each point carries the accounts year most charities'
     latest accounts relate to. Pre-2023 dates are omitted (biased, see Stage 3).
@@ -75,10 +76,20 @@ def financial_trends(con, attrs: pd.DataFrame, cfg, min_n: int = 10) -> pd.DataF
     return g[(g.n >= min_n) & (g.fy_year >= first)].sort_values(["dimension", "group", "fy_year"]).reset_index(drop=True)
 
 
-def band_trends(con, cfg, attrs: pd.DataFrame, today: dt.date,
-                years=(2023, 2024, 2025), min_n: int = 10) -> pd.DataFrame:
+FIRST_BAND_YEAR = 2023      # earlier 29 Novembers are survivorship-biased (see Stage 3)
+BAND_MERGE_DAYS = 28        # an annual date this close to today is replaced by today's extract
+
+
+def band_dates(today: dt.date, first_year: int = FIRST_BAND_YEAR, merge_days: int = BAND_MERGE_DAYS) -> list[dt.date]:
+    """29 November of every year from `first_year` that is more than `merge_days` before `today`, then `today`.
+    Derived from the calendar, so each new November appears by itself (nothing to edit each year)."""
+    annual = [dt.date(y, 11, 29) for y in range(first_year, today.year + 1)]
+    return [d for d in annual if (today - d).days > merge_days] + [today]
+
+
+def band_trends(con, cfg, attrs: pd.DataFrame, today: dt.date, min_n: int = 10) -> pd.DataFrame:
     frames = []
-    for d in [dt.date(y, 11, 29) for y in years if dt.date(y, 11, 29) < today] + [today]:
+    for d in band_dates(today):
         population_as_of(con, d, cfg)
         frames.append(score_frame(build_features(con, d, True, cfg), cfg).assign(as_of=d, basis="point-in-time"))
     s = pd.concat(frames, ignore_index=True)[["organisation_number", "band", "latest_income", "latest_fy_end", "as_of", "basis"]]
