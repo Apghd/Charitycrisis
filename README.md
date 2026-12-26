@@ -19,6 +19,7 @@ A monthly, auto-updating risk dashboard for registered charities with latest inc
 | `data/snapshots/` | **Committed history.** `scores/` and `trustees/`, each a full copy per month (`base/`) plus a change file per run (`changes/`) |
 | `data/archive/` | **Committed monthly archive**: `YYYY-MM.json.gz` (ranking + factor scores, ~0.6 MB) and `index.json`; published on the Archives page |
 | `data/reference/postcode_region.parquet` | Committed cache of postcode → region lookups |
+| `BACKLOG.md` | Changes we might make, and what we decided about them |
 | `docs/` | Stage write-ups, config changelog, and `reference/Data_Definition.docx` |
 | `web/` | The dashboard: five pages plus `assets/` (no frameworks or external scripts) |
 | `.github/workflows/monthly.yml` | Monthly GitHub Actions run (1st of the month) |
